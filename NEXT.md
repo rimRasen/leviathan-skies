@@ -24,7 +24,7 @@ Designs for 6, 7, 8 and gamepad controls are in `research/design-feel.md`. Their
 
 ## Bigger, later
 - A one-life campaign run made from the existing stages, like Project Wingman's Conquest mode.
-- Publishing on itch.io. Small technical step (`base: './'`, because the build loads `/assets/...`), then smaller models: the build is 20 MB, 17 MB of it models. Needs the player's go-ahead.
+- Smaller downloads: the hosted game is 20 MB, 17 MB of it models. It is on GitHub Pages now; itch.io is still possible and needs the player's go-ahead.
 
 ## Decided against, for now
 - WebGPU: still experimental in Three.js, and our shaders would need rewriting.
