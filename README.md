@@ -9,7 +9,11 @@ It is an unfinished hobby project in the spirit of the Ace Combat games. It is n
 
 ## Play
 
-You need [Node.js](https://nodejs.org) 22.12 or newer (24 also works) and a desktop computer with a mouse and keyboard.
+**[Play it in your browser](https://rimrasen.github.io/leviathan-skies/)** on a desktop computer with a mouse and keyboard. It downloads about 20 MB. In a normal tab Ctrl+W closes the page, so stay in full screen, or use `Shift` for hard turns.
+
+### Run it yourself
+
+You need [Node.js](https://nodejs.org) 22.12 or newer (24 also works).
 
 ```
 npm install
