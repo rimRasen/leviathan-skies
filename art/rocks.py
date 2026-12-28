@@ -1,11 +1,11 @@
 """Sculpts the big rock formations in Blender.   python art/rocks.py [--shots folder]
-Metres, standing on y=0 with roots below. No pictures: the game colours them like the cliffs around them (src/render/rocks.ts)."""
+Metres, standing on y=0 with roots below. No pictures: the game colours them like the cliffs around them (old version: src/render/rocks.ts)."""
 import sys, os, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, bmesh, numpy as np
 from mathutils import noise as N, Vector
 from kit import *
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 
 def lump(bm, at, size, turn=0, tip=0, sides=9, top=.55, rings=10):
     """A rough column: the raw block the sculpting starts from. z is up here."""
@@ -56,7 +56,7 @@ if __name__ == '__main__':
     shots = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else None; reset()
     made = [sculpt('crag', crag(4), 1.7, 1100, 16, 7, 1, None, .06), sculpt('crag2', crag(9), 1.7, 1100, 16, 6, 2, None, .06), sculpt('spire', spire, 1.5, 1300, 13, 9, 3), sculpt('mesa', mesa, 4.2, 2600, 42, 24, 4, 176), sculpt('arch', arch, 2.6, 2200, 24, 13, 5)]
     for ob in made: ob.data.materials.clear(); m = bpy.data.materials.new('stone'); plain(m, (.45, .4, .35), .95, 0); ob.data.materials.append(m)
-    out = os.path.join(ROOT, 'public', 'models', 'rocks.glb'); export(out); print('SAVED rocks', os.path.getsize(out) // 1024, 'KB', [len(o.data.polygons) for o in made])
+    out = home('rocks.glb'); export(out); print('SAVED rocks', os.path.getsize(out) // 1024, 'KB', [len(o.data.polygons) for o in made])
     if shots:
         for i, ob in enumerate(made): ob.location.x = (0, 90, 190, 430, 740)[i]
         shot(os.path.join(shots, 'rocks.png'), (380, 60, 0), (330, 210, -760), (1500, 460), 38)

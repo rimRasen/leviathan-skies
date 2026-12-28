@@ -1,45 +1,18 @@
-"""Makes the close-up ground pictures.   python art/ground.py [canopy scree rock meadow]
-Each repeats without a seam. Red and green: which way the surface leans (x, z). Blue: how bright it is.
-canopy and scree are real models photographed from straight above; rock and meadow are calculated."""
+"""Makes the forest seen from above, godot/assets/canopy.webp.   python art/ground.py
+It repeats without a seam. Red and green: which way the surface leans (x, z). Blue: how bright it is.
+The trees are real models photographed from straight above. The other ground pictures come from photos.py."""
 import sys, os, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, numpy as np
 from mathutils import noise as mnoise, Vector, Matrix
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = os.path.join(ROOT, 'public', 'textures'); os.makedirs(OUT, exist_ok=True)
+from kit import home
 N = 1024
 
 def save(name, nx, nz, b):
     a = np.ones((N, N, 4), np.float32); a[..., 0] = nx * .5 + .5; a[..., 1] = nz * .5 + .5; a[..., 2] = b
     im = bpy.data.images.new(name, N, N); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(np.clip(a, 0, 1)[::-1].ravel())
     s = bpy.context.scene.render.image_settings; s.file_format = 'WEBP'; s.quality = 90; s.color_mode = 'RGB'
-    im.file_format = 'WEBP'; p = os.path.join(OUT, name + '.webp'); im.save(filepath=p, quality=90); print('SAVED', name, os.path.getsize(p) // 1024, 'KB', 'mean', a[..., :3].mean((0, 1)).round(2))
-
-# --- calculated ---
-def fft(beta, seed, sx=1, sy=1, low=1):
-    """Repeating random texture. Larger beta: smoother. sx, sy stretch it."""
-    r = np.random.default_rng(seed); f = np.fft.fftfreq(N) * N; q = np.hypot(f[None] * sx, f[:, None] * sy); q[0, 0] = 1
-    s = np.fft.fft2(r.normal(size=(N, N))) * q**(-beta / 2) * (q >= low); v = np.fft.ifft2(s).real; return (v - v.mean()) / v.std()
-def cells(n, seed, sy=1):
-    """Distance to the nearest and second nearest of n*n scattered points, repeating."""
-    r = np.random.default_rng(seed); g = r.random((n, n, 2)); y, x = np.mgrid[0:N, 0:N] / N * n; ix, iy = x.astype(int), y.astype(int); a = np.full((N, N), 9.); b = a.copy(); who = np.zeros((N, N))
-    val = r.random((n, n))
-    for j in range(-1, 2):
-        for i in range(-1, 2):
-            cx, cy = (ix + i) % n, (iy + j) % n; d = np.hypot(ix + i + g[cy, cx, 0] - x, (iy + j + g[cy, cx, 1] - y) * sy); m = d < a; b = np.where(m, a, np.minimum(b, d)); who = np.where(m, val[cy, cx], who); a = np.where(m, d, a)
-    return a, b, who
-def lean(h, strength):
-    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * strength; gz = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * strength; l = np.sqrt(gx**2 + gz**2 + 1); return -gx / l, -gz / l
-def rock():
-    # Cliff face: rows run sideways (layers of stone), broken by upright cracks.
-    warp = fft(3.2, 1); y, x = np.mgrid[0:N, 0:N] / N; h = np.zeros((N, N))
-    for k, (n, amt) in enumerate(((7, 1), (17, .6), (41, .3))):
-        q = y * n + warp * .22 * (n / 7)**.5 + .15 * fft(3, 20 + k, 1, .3); f = q - np.floor(q); step = np.sin(np.floor(q) % n * 12.9) * 43758.5; step -= np.floor(step); h += (np.minimum(f * 1.15, 1) ** 3 * .7 + step * .8) * amt
-    a, b, w = cells(9, 3, .45); a2, b2, w2 = cells(26, 4, .5); crack = np.clip((b - a) * 7, 0, 1), np.clip((b2 - a2) * 5, 0, 1)
-    h = h * 1.25 + w * .7 + w2 * .3 + crack[0] * .16 + crack[1] * .12 + fft(2.4, 5) * .3
-    nx, nz = lean(h, 5); save('rock', nx, nz, np.clip(.5 + (h - h.mean()) * .13 + (crack[0] - .8) * .07 + (crack[1] - .8) * .07 + fft(1.8, 6) * .05, 0, 1))
-def meadow():
-    tuft = fft(1.5, 11, low=20); clump = fft(2.6, 12, low=4); a, b, w = cells(48, 13); h = tuft * .5 + clump * .5 + np.clip(.45 - a, 0, 1) * 2.2 * (w > .45)
-    nx, nz = lean(h, 1.3); save('meadow', nx, nz, np.clip(.5 + tuft * .055 + clump * .075 + np.clip(.45 - a, 0, 1) * (w - .7) * .7, 0, 1))
+    im.file_format = 'WEBP'; p = home(name + '.webp'); im.save(filepath=p, quality=90); print('SAVED', name, os.path.getsize(p) // 1024, 'KB', 'mean', a[..., :3].mean((0, 1)).round(2))
 
 # --- photographed ---
 def blob(name, seed, sub, rough, scale, flat=1.):
@@ -93,10 +66,5 @@ def scatter(n, tile, gap, seed, make):
 def canopy():
     r, got = scatter(420, 130, .62, 3, lambda r: r.uniform(2.6, 5.4)); print('trees', len(got))
     photograph('canopy', [lambda: blob('a', 1, 5, .42, 2.1, .8), lambda: blob('b', 2, 5, .42, 2.3, .8), lambda: pine('p', 1), lambda: pine('q', 2)], [((r.choice((0, 1)) if r.random() < .4 else r.choice((2, 3))), x, y, s * .6 + r.uniform(0, 3), s, r.random() * 6.3) for x, y, s in got], 130)
-def scree():
-    r, got = scatter(1500, 24, .72, 7, lambda r: .16 + 1.1 * r.random()**5)
-    photograph('scree', [(lambda k=k: blob(f's{k}', k + 5, 4, .55, 1.2, .6)) for k in range(5)], [(r.randrange(5), x, y, s * .15, s, r.random() * 6.3) for x, y, s in got], 24)
 
-if __name__ == '__main__':
-    todo = [a for a in sys.argv[1:] if a in ('canopy', 'scree', 'rock', 'meadow')] or ['canopy', 'scree', 'rock', 'meadow']
-    for t in todo: globals()[t]()
+if __name__ == '__main__': canopy()

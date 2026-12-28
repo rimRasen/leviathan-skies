@@ -1,14 +1,14 @@
 """Builds WHITEOUT, a manta ray of a ship 900 m across, in Blender.   python art/whiteout.py
 
-Its solid shape is in src/data/leviathans.ts: keep the two in step. The wing and body are one smooth surface; everything else stands on it.
-The lines called 'lamp-pulse' are dim until its pulse goes off (src/render/boss.ts).
+Its solid shape was in src/data/leviathans.ts in the old version: keep the two in step when it comes to Godot. The wing and body are one smooth surface; everything else stands on it.
+The lines called 'lamp-pulse' are dim until its pulse goes off (old version: src/render/boss.ts).
 """
 import sys, os, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
 from drover import D, finish, tile
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'models', 'whiteout.glb')
+OUT = home('whiteout.glb')
 SKIN, DARK, BELLY, RUST, BLACK, STEEL, GLOW = (.84, .87, .89), (.22, .26, .31), (.42, .47, .53), (.55, .24, .14), (.07, .08, .10), (.45, .48, .51), (.45, .92, 1)
 
 def curve(x, keys):

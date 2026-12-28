@@ -1,6 +1,6 @@
 # Leviathan Skies in Godot
 
-The game is moving from the browser to [Godot 4.8](https://godotengine.org) with C#. So far there are three missions: First Light (a dogfight), Market Day (an escort) and The Drover (a leviathan).
+The game, made in [Godot 4.8](https://godotengine.org) with C#. So far there are three missions: First Light (a dogfight), Market Day (an escort) and The Drover (a leviathan).
 
 **Play it on Windows:** download the [launcher](https://github.com/rimRasen/leviathan-skies/releases/download/godot-latest/LeviathanSkies-Launcher.exe) once and start it. It installs the game, starts it, and patches it whenever there is something new. Every change to `godot/` on main is published this way. How it works: [`launcher/`](../launcher/README.md).
 
@@ -12,7 +12,7 @@ The game is moving from the browser to [Godot 4.8](https://godotengine.org) with
 - `data/` numbers, missions, leviathans and radio lines.
 - `game/` everything you see, hear and press. It reads the world and listens to its events, and never changes it. `Main.cs` ties it together.
 - `shaders/` land, sky, clouds, smoke.
-- `tests/` checks of the rules: `cd tests && dotnet run -c Release`. `golden.json` was recorded from the browser version by `golden.ts`; whole battles must come out the same.
+- `tests/` checks of the rules: `cd tests && dotnet run -c Release`. `golden.json` was recorded from the old browser version (removed, see the [main README](../README.md)); whole battles must come out the same. It can no longer be recorded there, so when a rule changes on purpose, record the new numbers from the C# rules.
 
 ## Rules that keep the bigger game possible
 

@@ -1,5 +1,7 @@
 # What makes jet games appealing, and how their loops work (2026-12-26)
 
+> Written for the browser version, which has been removed. Paths starting with `src/`, `tests/` or `public/` are in the [last commit with the browser version](https://github.com/rimRasen/leviathan-skies/tree/0352048).
+
 Marks: [READ] page opened through a condensing tool; [SUM] search summary only; [J] my own judgement.
 Limits: mostly reviews, a few interviews, one review-aggregator page. No player surveys. Bandai Namco's own article on emotional design, the Unreal and VGC interviews and PC Gamer's Ace Combat 8 column could not be read.
 

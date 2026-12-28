@@ -1,13 +1,13 @@
 """Builds PLOUGH, a fortress 860 m long that crawls over the dunes, in Blender.   python art/plough.py
 
-Its solid shape is in src/data/leviathans.ts: keep the two in step. y is 0 at its belly. The blades and legs go on far down, so they always reach the sand.
+Its solid shape was in src/data/leviathans.ts in the old version: keep the two in step when it comes to Godot. y is 0 at its belly. The blades and legs go on far down, so they always reach the sand.
 """
 import sys, os, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
 from drover import D, finish, tile
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'models', 'plough.glb')
+OUT = home('plough.glb')
 SAND, PALE, DARK, RUST, AMBER, BLACK, STEEL, WARM, BLUE = (.74, .62, .44), (.86, .80, .68), (.27, .26, .26), (.56, .24, .11), (.90, .58, .10), (.08, .08, .09), (.48, .47, .45), (1, .80, .46), (.50, .82, 1)
 LIFTERS = [(sx * 95, z) for sx in (1, -1) for z in (-210, 0, 210)]
 GUNS = [(sx * x, z, r) for sx in (1, -1) for x, z, r in ((235, -340, 17), (235, 0, 17), (235, 370, 17), (150, -240, 17), (150, 270, 17), (110, -80, 20), (110, 80, 20))]

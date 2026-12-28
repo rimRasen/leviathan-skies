@@ -1,5 +1,7 @@
 # Research: feel and technology (2026-12-26)
 
+> Written for the browser version, which has been removed. Paths starting with `src/`, `tests/` or `public/` are in the [last commit with the browser version](https://github.com/rimRasen/leviathan-skies/tree/0352048).
+
 Marks: **[READ]** page opened and read (through a summarising fetch tool, so not necessarily word for word). **[SEARCH]** search summary only. **[CODE]** seen in our files. **[J]** my judgement. Sizes: S = hours, M = a day or two, L = several days. Frame-time figures are estimates unless a source is given. Nothing was installed, built or measured.
 
 ## 1. Sense of speed and impact

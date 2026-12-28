@@ -1,6 +1,6 @@
 # Research: arcade jet combat in the browser
 
-Checked 2026-12-26. The plan built on this is in [PLAN.md](PLAN.md).
+Checked 2026-12-26. Written for the browser version, which has been removed ([last commit with the browser version](https://github.com/rimRasen/leviathan-skies/tree/0352048)); sections 4, 5 and 8 are partly about browsers. What it says about the games still holds.
 
 How far to trust each claim:
 

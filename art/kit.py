@@ -2,6 +2,11 @@
 import bpy, bmesh, math, os
 import numpy as np
 
+def home(file):
+    """Where a finished file is saved: with the Godot game if it uses that file already, otherwise in art/models/, where it waits."""
+    art = os.path.dirname(os.path.abspath(__file__)); used = os.path.join(art, '..', 'godot', 'assets', file)
+    return used if os.path.exists(used) else os.path.join(art, 'models', file)
+
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     s = bpy.context.scene

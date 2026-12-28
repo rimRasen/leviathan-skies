@@ -1,12 +1,12 @@
 """Models ten kinds of tree in Blender.   python art/trees.py [--shots folder]
 1. Builds real twigs with needles and leaves, and photographs them. 2. Builds each tree from a trunk and cards showing those twigs.
-3. Photographs the whole tree from the side and above for a very light far version ("-far"). All in public/models/nature.glb with one picture."""
+3. Photographs the whole tree from the side and above for a very light far version ("-far"). All in nature.glb with one picture."""
 import sys, os, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, numpy as np
 from mathutils import Vector, Matrix
-from kit import reset, export, shot
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); S = 384; COLS, ROWS = 4, 10
+from kit import home, reset, export, shot
+S = 384; COLS, ROWS = 4, 10
 KINDS = ('spruce', 'oak', 'birch', 'pine', 'maple', 'cypress', 'acacia', 'palm', 'dead', 'bush')
 TALL = dict(spruce=19, oak=14.5, birch=16.5, pine=18.5, maple=13.5, cypress=15, acacia=10, palm=14.5, dead=13.5, bush=3.6); WIDE = dict(spruce=11, oak=14, birch=9, pine=11, maple=13, cypress=4.6, acacia=15, palm=11, dead=10, bush=5.2)
 sheet = np.zeros((S * ROWS, S * COLS, 4), np.float32); BARK = 54
@@ -221,5 +221,5 @@ def main():
         s.render.film_transparent = False; s.render.image_settings.file_format = 'PNG'; bg.inputs[0].default_value = (.45, .6, .8, 1); shot(os.path.join(shots, 'trees.png'), (0, 6, -8), (0, 30, 120), (1600, 560), 30); im = bpy.data.images.load(os.path.join(shots, 'trees.exr')) if os.path.exists(os.path.join(shots, 'trees.exr')) else None
         for ob in trees: ob.location = (0, 0, 0)
     for ob in trees: ob.data.materials[0] = m
-    export(os.path.join(ROOT, 'public', 'models', 'nature.glb'), 86); print('triangles', {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in trees})
+    export(home('nature.glb'), 86); print('triangles', {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in trees})
 main()
