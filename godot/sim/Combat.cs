@@ -390,10 +390,10 @@ public sealed class Combat(FlightTuning flight, AssistTuning assist, uint seed =
         return !(b.Age < Weapons.GunRange / Weapons.GunSpeed && !Land.Under(b.Pos.X, b.Pos.Y, b.Pos.Z) && !(Hull?.Blocks(b.Prev, b.Pos) ?? false));
     });
 
-    /// <summary>Drops a bomb, which keeps the jet's own speed.</summary>
-    public void Drop(Fighter f, bool first)
+    /// <summary>Drops a bomb.</summary>
+    public void Drop(Fighter f, Vec speed, bool first)
     {
-        Bombs.Add(new() { Id = nextShot++, Pos = f.Jet.Pos, Prev = f.Jet.Pos, Vel = f.Jet.Path * f.Jet.Speed, Owner = f });
+        Bombs.Add(new() { Id = nextShot++, Pos = f.Jet.Pos, Prev = f.Jet.Pos, Vel = speed, Owner = f });
         if (first) Events.Add(new BombsAway(f));
     }
     private void MoveBombs(double dt) => Bombs.RemoveAll(b =>

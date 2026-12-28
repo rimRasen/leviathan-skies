@@ -28,7 +28,7 @@ public sealed class Mind
     /// <summary>Seconds left of fighting back before a raider returns to the convoy.</summary>
     public double Angry;
     /// <summary>Bombs: how many rows are left, how many of this row, and seconds to the next one.</summary>
-    public int Loads = Rules.BombLoads, Row; public double Drop;
+    public int Loads = Rules.BombLoads, Row; public double Drop; public Vec Throw;
     /// <summary>Seconds until the next head-on charge at the same player.</summary>
     public double ChargeWait;
     public void Set(Mood mood) { if (Mood != mood) { Mood = mood; Time = 0; } }
@@ -159,8 +159,8 @@ public static class Ai
         const double height = 750;
         Mind m = f.Mind!; Jet jet = f.Jet; var t = new Trigger(); Vec way = jet.Path;
         if (combat.Threat(f) is { } threat && m.Judged != threat && (threat.Pos - jet.Pos).Length < 1000) { m.Judged = threat; t.Flares = combat.Random() < type.FlareChance; }
-        if (m.Row > 0) { if ((m.Drop -= dt) <= 0) { m.Drop = Rules.BombGap; combat.Drop(f, m.Row == Rules.BombRow); if (--m.Row == 0) { m.Loads--; m.Set(Mood.Extend); } } }
-        else if (m.Mood == Mood.Extend && m.Loads > 0) { if (m.Time > 11) m.Set(Mood.Attack); }
+        if (m.Row > 0) { if ((m.Drop -= dt) <= 0) { m.Drop = Rules.BombGap; combat.Drop(f, m.Throw, m.Row == Rules.BombRow); if (--m.Row == 0) { m.Loads--; m.Set(Mood.Extend); } } }
+        else if (m.Mood == Mood.Extend && m.Loads > 0) { if (m.Time > 6) m.Set(Mood.Attack); }
         else if (m.Loads > 0 && combat.Convoy is { } convoy)
         {
             // Three at the front, so that a stop saves everyone: behind the place there is nobody.
@@ -172,7 +172,7 @@ public static class Ai
             double left = way.Length - jet.Speed * (falls + Rules.BombGap * (Rules.BombRow - 1) / 2), off = way.Length * Math.Sqrt(Math.Max(0, 1 - Math.Pow(way.Normal.Dot(new Vec(jet.Path.X, 0, jet.Path.Z).Normal), 2)));
             bool ahead = way.Dot(jet.Path) > 0;
             if (prey == null && left < 0) m.Set(Mood.Extend); // nobody to be seen: once round
-            else if (ahead && left < 0 && left > -400 && off < 70) { m.Row = Rules.BombRow; m.Drop = 0; }
+            else if (ahead && left < 0 && left > -400 && off < 350) { m.Row = Rules.BombRow; m.Drop = 0; m.Throw = way * (1 / falls) - way.Normal * (jet.Speed * Rules.BombGap * (Rules.BombRow - 1) / 2 / falls); } // aimed a little to the side if need be
             else if (left < -400 || (left < 0 && !ahead)) m.Set(Mood.Extend);
         }
         else if (m.Time > 25) f.Left = true;
@@ -195,13 +195,13 @@ public static class Ai
         Vec gap = prey.Jet.Pos - jet.Pos; double range = gap.Length, flat = gap.Flat; var t = new Trigger(); Controls c;
         if (m.Mood == Mood.Extend)
         {
-            Vec away = new Vec(jet.Path.X, 0, jet.Path.Z).Normal; c = Level(jet, away + away.Cross(Vec.Up) * (0.25 * m.Side), 600, 1, combat);
-            if (m.Time > 9) m.Set(Mood.Attack);
+            Vec away = new Vec(jet.Path.X, 0, jet.Path.Z).Normal; c = Level(jet, away + away.Cross(Vec.Up) * (0.25 * m.Side), 600, jet.Speed > 240 ? 0.3 : 0.7, combat);
+            if (flat > 2600 || m.Time > 14) m.Set(Mood.Attack);
         }
-        else if (flat > 2300) c = Level(jet, gap, 600, 0.8, combat);
+        else if (flat > 2300) { c = Level(jet, gap, 600, jet.Speed > 215 ? 0.2 : 0.6, combat); c.Brake = jet.Speed > 240 ? 1 : 0; }
         else
         {
-            Vec lead = Combat.LeadPoint(f, prey, Weapons.GunSpeed) - jet.Pos; c = Controls.Neutral; c.Aim = lead.Normal; c.Throttle = 0.45;
+            Vec lead = Combat.LeadPoint(f, prey, Weapons.GunSpeed) - jet.Pos; c = Controls.Neutral; c.Aim = lead.Normal; c.Throttle = 0.3; c.Brake = jet.Speed > 230 ? 1 : 0;
             t.Gun = range < 950 && jet.Rot.Nose.Dot(lead.Normal) > 0.9988;
             if (range < 430 || (flat < 600 && gap.Normal.Dot(jet.Path) < 0.5)) { m.Set(Mood.Extend); m.Side = -m.Side; }
         }
