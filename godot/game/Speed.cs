@@ -25,7 +25,7 @@ public sealed partial class Speed : Label
         AddThemeFontOverride("font", font); AddThemeFontSizeOverride("font_size", 18); AddThemeColorOverride("font_outline_color", Colors.Black); AddThemeConstantOverride("outline_size", 6);
         Position = new(16, 90); Visible = false; MouseFilter = MouseFilterEnum.Ignore;
     }
-    public override void _Ready() => view = GetViewport().GetViewportRid();
+    public override void _Ready() { view = GetViewport().GetViewportRid(); RenderingServer.ViewportSetMeasureRenderTime(view, true); }
     public override void _UnhandledKeyInput(InputEvent e) { if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F3 }) { Visible = !Visible; Clear(); } }
     public void Clear() { frames.Clear(); card.Clear(); own.Clear(); parts.Clear(); counted = 0; wait = 0; }
 

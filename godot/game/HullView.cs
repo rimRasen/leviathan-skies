@@ -22,7 +22,13 @@ public sealed partial class HullView : Node3D
         front.AddChild(Models.Part("drover", "front", own)); rear.AddChild(Models.Part("drover", "rear", own));
         own.TryGetValue("lamp-engine", out throat);
         if (own.TryGetValue("lamp", out var windows)) windows.AlbedoColor *= 3; // bright enough to glow
-        if (own.TryGetValue("hull", out var hull)) { hull.DetailEnabled = false; hull.MetallicSpecular = 0.6f; }
+        if (own.TryGetValue("hull", out var hull))
+        {
+            var skin = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/hull.gdshader") };
+            skin.SetShaderParameter("plates", hull.AlbedoTexture); skin.SetShaderParameter("bumps", hull.NormalTexture); skin.SetShaderParameter("orm", hull.RoughnessTexture); skin.SetShaderParameter("noise", Pictures.Noise);
+            skin.SetShaderParameter("paint", new Color("5b666b")); skin.SetShaderParameter("paint_top", new Color("737a78")); skin.SetShaderParameter("paint_belly", new Color("3f474c")); skin.SetShaderParameter("rust", new Color("6b452e"));
+            foreach (var node in new[] { front, rear }) foreach (var mesh in Models.Meshes(node)) for (int i = 0; i < mesh.Mesh.GetSurfaceCount(); i++) if (mesh.GetSurfaceOverrideMaterial(i) == hull) mesh.SetSurfaceOverrideMaterial(i, skin);
+        }
 
         var t = d.Tunnel; var steel = new StandardMaterial3D { AlbedoColor = new("59616a"), Roughness = 0.55f, Metallic = 0.4f };
         foreach (double z in new[] { t.Stern - t.Thick, t.Bow }) foreach (int up in new[] { 1, -1 })

@@ -41,7 +41,7 @@ public sealed partial class Heavens : Node3D
         AddChild(Sun);
 
         water = new() { Shader = GD.Load<Shader>("res://shaders/sea.gdshader") };
-        water.SetShaderParameter("noise", Pictures.Noise);
+        water.SetShaderParameter("noise", Pictures.Noise); water.SetShaderParameter("height_map", land.Height);
         sea = new() { Mesh = new PlaneMesh { Size = new(90000, 90000), SubdivideWidth = 40, SubdivideDepth = 40 }, MaterialOverride = water, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(sea);
     }
@@ -66,6 +66,8 @@ public sealed partial class Heavens : Node3D
     public void Update(Vec eye, Vector3 at, double dt, Boss? hull, Vec hullAt)
     {
         if (turning > 0) { turned += dt; float t = (float)M.Smooth(0, 1, turned / turning); Apply(t >= 1 ? to : Look.Mix(from, to, t)); if (t >= 1) turning = 0; }
+        bool shades = hull is { Gone: false, Falling: false }; var mid = Space.At(hullAt); var turn = shades ? hull!.Rot.Inverse.Godot() : Quaternion.Identity;
+        RenderingServer.GlobalShaderParameterSet("hull_at", new Vector4(mid.X, mid.Y, mid.Z, shades ? 1 : 0)); RenderingServer.GlobalShaderParameterSet("hull_turn", new Vector4(turn.X, turn.Y, turn.Z, turn.W));
         Clouds.Eye = eye; Clouds.Hull = hull; Clouds.HullAt = hullAt;
         sea.Position = new(at.X, 0, at.Z);
     }

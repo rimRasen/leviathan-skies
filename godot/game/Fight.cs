@@ -86,6 +86,9 @@ public sealed partial class Fight : Node3D
             Puffs.Add(at, v + Any((smoke ? 45 : 85) * size), smoke ? 0.8 + dice.NextDouble() * 0.7 : 0.25 + dice.NextDouble() * 0.5, 2 * size, (smoke ? 4 : 3 + dice.NextDouble() * 6) * size, i % 3 > 0 ? Puffs.Fire : Puffs.Hot, smoke ? Puffs.Smoke : Puffs.Fire, smoke ? 0.8f : bright);
         }
     }
+    /// <summary>One of each effect, drawn behind the loading cover, so that the first real one doesn't make the picture stutter.</summary>
+    public void Rehearse(Vec at) { Explode(at with { Y = Land.Surface(at.X, at.Z) + 2 }, 2); marks.Burn(at, 1, 1); }
+    public void Clean() { Puffs.Clear(); marks.Clear(); shards.Clear(); for (int i = 0; i < bursts.Count; i++) { bursts[i].Light.Visible = false; bursts[i] = (bursts[i].Light, 0, 1, 0); } }
     private static Vec Going(Fighter f) => f.Jet.Path * f.Jet.Speed;
 
     public void On(GameEvent e)
@@ -214,6 +217,8 @@ public sealed partial class Fight : Node3D
             At[f.Id] = at;
             if (!smoke) continue;
             if (f.Hp <= f.MaxHp * 0.5) Puffs.Add(at, Vec.Zero, 2, 1, 4.5, Puffs.Dark, Puffs.Dark, 0.8f);
+            // Low over the sea a jet drags up spray behind it.
+            if (at.Y < 45 && f.Jet.Speed > 110 && Land.Height(at.X, at.Z) < -1) for (int side = -1; side <= 1; side += 2) Puffs.Add((at + Going(f).Normal * 6 + Going(f).Normal.Cross(Vec.Up) * (side * 5 + R * 4)) with { Y = 1 }, Going(f) * 0.7 + new Vec(R * 5, 9 + dice.NextDouble() * 7, R * 5), 1.1, 0.8, 7, Puffs.White, Puffs.White, 0.22f * (float)M.Smooth(45, 12, at.Y), 1.4f);
             // Air condenses over the wings in the hardest turns.
             if (f != hide && f.Jet.GLoad > 7.5 && f.Jet.Speed > 150) Puffs.Add(at + (rot * new Vector3((float)R * 7, 0.6f, (float)R * 4)).ToVec(), Going(f) * 0.96, 0.22, 1.4, 2.6, Puffs.Vapour, Puffs.Vapour, 0.4f, 0);
         }

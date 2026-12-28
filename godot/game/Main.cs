@@ -14,7 +14,7 @@ public partial class Main : Node3D
     private Heavens heavens = null!; private Ground ground = null!; private Trees trees = null!; private Fight fight = null!; private Hud hud = null!; private Menu menu = null!; private Sound sound = null!; private Camera3D camera = null!; private ChaseCamera chase = null!; private Keys keys = null!;
     private World world = null!; private World? checkpoint; /* as it was when this stage began */ private Seat Me => world.Seats[0];
     private Orders[] orders = [new()]; private Autoplay? autopilot; private Task? making; private Photos? photos;
-    private double left, resultWait, shownAt; private double slowFor; private int warm, slowFrames, slowTimes; private bool demo, paused, trying; private Vec seen; private Quaternion facing = Quaternion.Identity;
+    private double left, resultWait, shownAt; private double slowFor; private float ease = 1; private int warm, slowFrames, slowTimes; private bool demo, paused, trying; private Vec seen; private Quaternion facing = Quaternion.Identity;
     private Speed speed = null!; private int testing = -1; private double testFor; private (int Mission, Sim.Sky? Sky) before; // the speed test: which scene, and what was chosen before it
     private bool Flying => !demo && !paused && testing < 0; private Mission Chosen => Mission.All[settings.Mission]; private Towns towns = null!; private Weather weather = null!;
 
@@ -73,7 +73,18 @@ public partial class Main : Node3D
         while (world.Time < s.From) { Me.Fighter.Hp = 100; StepOnce(); }
         menu.Close(); hud.Visible = true; warm = 1; testFor = OS.GetEnvironment("SPEED") is { Length: > 0 } t ? t.ToFloat() : 10;
     }
-    private void Leave() { settings.Save(); GetTree().Quit(); }
+    private void Leave() { settings.Save(); Close(); GetTree().Quit(); }
+    /// <summary>
+    /// Makes sure the game really ends. Taking down the engine once hung for minutes on Windows, after everything was done and saved, for a reason
+    /// not found yet; a game like that would stay in the background and keep the launcher from replacing its files.
+    /// </summary>
+    private static void Close()
+    {
+        if (closing) return; closing = true;
+        new System.Threading.Thread(() => { System.Threading.Thread.Sleep(5000); Console.Error.WriteLine("Closing took too long: ended by force."); System.Diagnostics.Process.GetCurrentProcess().Kill(); }) { IsBackground = true }.Start();
+    }
+    private static bool closing;
+    public override void _ExitTree() => Close();
 
     private void Window() { var want = settings.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed; bool full = DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen; if (full != settings.Fullscreen) DisplayServer.WindowSetMode(want); }
     private void Apply()
@@ -81,7 +92,8 @@ public partial class Main : Node3D
         Window(); if (heavens == null) return;
         var view = GetViewport(); var q = settings.Quality; int high = DisplayServer.WindowGetSize().Y;
         // Drawn smaller and enlarged with FSR 2 above about 1440 lines, or lower on the lower settings.
-        float share = Math.Min(1, (q switch { Quality.High => 1300f, Quality.Medium => 1000f, _ => 720f }) / Math.Max(1, high));
+        // `ease` lowers it further on a card that can't keep up (see _Process).
+        float share = Math.Min(1, ease * (q switch { Quality.High => 1300f, Quality.Medium => 1000f, _ => 720f }) / Math.Max(1, high));
         bool enlarge = share < 0.97f; view.Scaling3DMode = enlarge ? Viewport.Scaling3DModeEnum.Fsr2 : Viewport.Scaling3DModeEnum.Bilinear; view.Scaling3DScale = enlarge ? share : 1; view.UseTaa = !enlarge;
         heavens.Clouds.Steps = q switch { Quality.High => 90, Quality.Medium => 64, _ => 44 }; ground.Detail = photos != null && OS.GetEnvironment("FAST") == "1" ? 1.1 : q switch { Quality.High => 2.2, Quality.Medium => 1.7, _ => 1.3 }; heavens.Air.SsaoEnabled = q != Quality.Low;
         heavens.Sun.DirectionalShadowMaxDistance = q == Quality.Low ? 2500 : 5000; RenderingServer.DirectionalShadowAtlasSetSize(q == Quality.High ? 4096 : 2048, true);
@@ -150,8 +162,9 @@ public partial class Main : Node3D
         if (warm > 0)
         {
             // The ground near you comes first, behind the cover.
+            if (warm == 2 && photos == null) { fight.Rehearse(chase.Eye + Me.Jet.Path * 500); weather.Strike(chase.Eye, -camera.Basis.Z, 0.2); }
             Draw(1, 0); warm++; menu.Loading(Regions.Name(world.Mission.Region), Math.Clamp(1 - ground.Pending / 60f, 0.6f, 0.99f));
-            if (warm > 6 && (ground.Pending + trees.Pending == 0 || warm > 900)) { warm = 0; menu.Loading("", 1); if (!menu.Open) menu.Close(); }
+            if (warm > 6 && (ground.Pending + trees.Pending == 0 || warm > 900)) { warm = 0; fight.Clean(); weather.Clear(); menu.Loading("", 1); if (!menu.Open) menu.Close(); }
             return;
         }
         if (Flying) { var o = keys.Read(dt); o.Trigger.Missile |= orders[0].Trigger.Missile; o.Trigger.Flares |= orders[0].Trigger.Flares; orders[0] = o; if (keys.NextTarget) world.Combat.NextTarget(Me.Fighter); }
@@ -161,11 +174,13 @@ public partial class Main : Node3D
         if (Flying && resultWait > 0 && (resultWait -= dt) <= 0) ShowResult();
         else if (demo && world.Result != null && menu.Now == Menu.Page.Home) { if ((resultWait -= dt) <= 0) Home(); }
         sound.Update(world, Me, Flying, settings, dt);
-        // Until the player picks a level of graphics: step down when this computer can't keep up.
-        if (paused || settings.QualityPicked || trying) return;
+        // Can't keep up: first draw at a lower sharpness, then, until the player has picked a level of graphics, step that down.
+        if (paused || trying) return;
         slowFor += delta; slowFrames++;
         if (slowFor < 4) return;
-        if (slowFrames / slowFor < 48 && ++slowTimes >= 2 && settings.Quality > Quality.Low) { settings.Quality--; slowTimes = 0; settings.Save(); Apply(); } else if (slowFrames / slowFor >= 48) slowTimes = 0;
+        double rate = slowFrames / slowFor, card = RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid());
+        if (rate < 57 && card > 15.5 && ease > 0.7f) { ease -= 0.1f; Apply(); }
+        else if (rate < 48 && ++slowTimes >= 2 && settings.Quality > Quality.Low && !settings.QualityPicked) { settings.Quality--; slowTimes = 0; settings.Save(); Apply(); } else if (rate >= 48) slowTimes = 0;
         slowFor = slowFrames = 0;
     }
 
@@ -195,12 +210,22 @@ public partial class Main : Node3D
         private static readonly Orders still = new() { Controls = Controls.Neutral };
         private static void Run(Main m, double seconds, Action? before = null) { for (int i = 0; i < seconds * 60; i++) { before?.Invoke(); m.StepOnce(); m.StepOnce(); m.fight.Update(1, 1 / 60.0, m.chase.Eye, m.Me.Jet.Path * m.Me.Jet.Speed, 1, null); if (!m.demo) m.chase.Update(m.Me.Jet.Pos, m.Me.Jet.Rot.Godot(), m.Me.Jet, Vector2.Zero, m.world.Time, 1 / 60f, m.Me.Down > 0, null); } }
 
+        /// <summary>A place where land meets deep water, and which way the water lies.</summary>
+        private static (Vec At, Vec Way) Shore()
+        {
+            for (int i = 1; i < 4000; i++)
+            {
+                double far = 900 * Math.Sqrt(i), turn = i * 2.4; Vec at = new(Math.Cos(turn) * far, 0, Math.Sin(turn) * far); if (far > 36000 || Land.Height(at.X, at.Z) is < 0 or > 12) continue;
+                for (int k = 0; k < 8; k++) { Vec way = new(Math.Cos(k * 0.785), 0, Math.Sin(k * 0.785)); if (Enumerable.Range(1, 12).All(s => Land.Height(at.X + way.X * s * 200, at.Z + way.Z * s * 200) < -3)) return (at, way); }
+            }
+            return default;
+        }
         private void Set(Main m, string name)
         {
             string[] parts = name.Split('+'); string[] a = parts[0].Split('@'); m.settings.Sky = parts.Length > 1 ? Enum.Parse<Sim.Sky>(parts[1], true) : null; double at = a.Length > 1 ? double.Parse(a[1]) : 0; watch = null; drift = Vec.Zero;
             m.settings.Mission = a[0] is "first" or "trainee" or "frost" or "menu1" ? 0 : a[0] is "market" or "road" or "bombs" or "town" or "block" or "lost" or "retry" or "menu2" or "beams" ? 1 : 2; if (a[0].StartsWith("menu")) a[0] = "menu";
             if (a[0] is "menu" or "settings" or "controls") { m.Home(); Run(m, Math.Max(1, at)); if (a[0] != "menu") m.menu.Show(a[0] == "settings" ? Menu.Page.Settings : Menu.Page.Controls); m.menu.Loading("", 1); return; }
-            m.demo = false; m.menu.Close(); m.menu.Loading("", 1); m.menu.Close(); m.settings.NoseView = a[0] == "nose"; m.Begin(new(m.Chosen, [PlayerJet.All[m.settings.Jet]])); m.hud.Visible = a[0] is "chase" or "nose" or "first" or "market" or "tunnel" or "approach" or "fire" or "low"; m.orders[0] = still;
+            m.demo = false; m.menu.Close(); m.menu.Loading("", 1); m.menu.Close(); m.settings.NoseView = a[0] == "nose"; m.Begin(new(m.Chosen, [PlayerJet.All[m.settings.Jet]])); m.hud.Visible = a[0] is "chase" or "nose" or "first" or "market" or "tunnel" or "approach" or "fire" or "low" or "sea"; m.orders[0] = still;
             var w = m.world; var b = w.Boss!; var cv = w.Convoy!; var me = m.Me.Fighter;
             void Away() { me.Hp = 100; me.Jet.Pos = b.Pos + new Vec(0, 2500, 0); }
             void Reach(int stage) { while (w.StageNumber < stage) { foreach (var f in w.Needed().ToList()) w.Combat.Destroy(f, me); Away(); m.StepOnce(); } }
@@ -222,6 +247,14 @@ public partial class Main : Node3D
                 case "chase" or "nose" or "first" or "market": m.autopilot = new(w); while (w.Time < at - 5) m.StepOnce(); Run(m, 5); break;
                 case "low": // along a valley, trees and all
                     var at0 = new Vec(-9000, 0, -3000); me.Jet = new Jet(at0 with { Y = Land.Surface(at0.X, at0.Z) + 90 }, 0.6, 220); m.seen = me.Jet.Pos; m.facing = me.Jet.Rot.Godot(); m.chase.Reset(); m.chase.Update(m.seen, m.facing, me.Jet, Vector2.Zero, 0, 0.1f, false, null); m.hud.Visible = true; break;
+                case "sea" or "coast": // skimming the waves past a shore, and that shore from higher up
+                    var shore = Shore(); double sail = Math.Atan2(shore.Way.X, -shore.Way.Z); Vec along = shore.Way.Cross(Vec.Up);
+                    if (a[0] == "coast") { m.hud.Visible = false; watch = (shore.At + shore.Way * 700 + new Vec(0, 420, 0), shore.At + along * 700, 60); break; }
+                    me.Jet = new Jet(shore.At + shore.Way * 350 + new Vec(0, 22, 0), sail, 240); m.seen = me.Jet.Pos; m.facing = me.Jet.Rot.Godot(); m.chase.Reset(); Run(m, 1.6, () => { me.Hp = 100; me.Jet.Pos = me.Jet.Pos with { Y = 22 }; }); break;
+                case "autumn" or "snow" or "desert" or "ash" or "plain": // the middle of each region
+                    int which = Array.IndexOf(["autumn", "snow", "desert", "ash"], a[0]); double best = -1; Vec heart = default; var r = new double[4];
+                    for (int gx = -36; gx <= 36; gx += 2) for (int gz = -36; gz <= 36; gz += 2) { double x = gx * 1000, z = gz * 1000, h = Land.Height(x, z); if (h < 60 || h > 900) continue; Regions.Shares(x, z, r); double much = (which < 0 ? 1 - r.Max() : r[which]) - M.Hypot(x, z) / 400000; if (much > best) (best, heart) = (much, new(x, h, z)); }
+                    m.hud.Visible = false; watch = (heart + new Vec(0, 330, 0), heart + Look.Of(m.settings.Sky ?? w.Mission.Sky).Sun.ToVec().Cross(Vec.Up).Normal * 1500 + new Vec(0, 60, 0), 62); break;
                 case "cloud" or "incloud" or "beams": // a large cloud from close by, from inside, and the light under the clouds. The camera moves, as it does in flight
                     m.hud.Visible = false; var big = Clouds.All.Where(c => c.R > 1000 && c.Pos.Y > 1900).OrderBy(c => (c.Pos - me.Jet.Pos).Length).First(); Vec sun = Look.Of(m.settings.Sky ?? w.Mission.Sky).Sun.ToVec(), cross = sun.Cross(Vec.Up).Normal; drift = cross * 3.5;
                     var spot = a[0] == "cloud" ? big.Pos + cross * 1900 + sun * 500 - new Vec(0, 350, 0) : a[0] == "incloud" ? big.Lobes.MaxBy(l => l.R) is var l0 ? new Vec(l0.X, l0.Y, l0.Z) + cross * (l0.R * 0.86) : default : big.Pos - sun * 4500; if (a[0] == "beams") spot = spot with { Y = Land.Surface(spot.X, spot.Z) + 260 };
