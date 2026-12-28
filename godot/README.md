@@ -2,7 +2,7 @@
 
 The game is moving from the browser to [Godot 4.8](https://godotengine.org) with C#. So far there are three missions: First Light (a dogfight), Market Day (an escort) and The Drover (a leviathan).
 
-**Play it on Windows:** download `LeviathanSkies-Windows.zip` from the [test build](https://github.com/rimRasen/leviathan-skies/releases/tag/godot-latest), unzip it and start `LeviathanSkies.exe`. Every change to `godot/` on main builds a new one.
+**Play it on Windows:** download the [launcher](https://github.com/rimRasen/leviathan-skies/releases/download/godot-latest/LeviathanSkies-Launcher.exe) once and start it. It installs the game, starts it, and patches it whenever there is something new. Every change to `godot/` on main is published this way. How it works: [`launcher/`](../launcher/README.md).
 
 **Work on it:** install [Godot 4.8, the .NET version](https://godotengine.org/download), and the [.NET 10 SDK](https://dotnet.microsoft.com/download), then open this folder in Godot and press F5.
 

@@ -1,11 +1,12 @@
 # Tests the Godot version and builds it for Windows. From main, the build goes to https://github.com/rimRasen/leviathan-skies/releases/tag/godot-latest
+# The launcher (launcher/README.md) fetches it from there: publishing is what gives players the update.
 name: Godot version
 on:
   push:
     branches: [main]
-    paths: ['godot/**', '.github/workflows/godot.yml']
+    paths: ['godot/**', 'launcher/**', '.github/workflows/godot.yml']
   pull_request:
-    paths: ['godot/**', '.github/workflows/godot.yml']
+    paths: ['godot/**', 'launcher/**', '.github/workflows/godot.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +24,8 @@ jobs:
         with: { dotnet-version: 10.0.x }
       - run: dotnet run -c Release
         working-directory: godot/tests
+      - run: dotnet run -c Release
+        working-directory: launcher/tests
   build:
     runs-on: ubuntu-latest
     steps:
@@ -46,6 +49,15 @@ jobs:
           test -f "build/Leviathan Skies/data_LeviathanSkies_windows_x86_64/LeviathanSkies.dll"
       - uses: actions/upload-artifact@v5
         with: { name: windows, path: godot/build, retention-days: 7 }
+      - name: Make the launcher and what it downloads
+        working-directory: launcher
+        run: |
+          dotnet build app -c Release
+          exe=app/bin/Release/net48/LeviathanSkies-Launcher.exe
+          dotnet run -c Release --project pack -- "../godot/build/Leviathan Skies" LeviathanSkies.exe $exe update "$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT-${GITHUB_SHA::7}" "Build $GITHUB_RUN_NUMBER, $(date -u +'%-d %B %Y')"
+          cp $exe update/
+      - uses: actions/upload-artifact@v5
+        with: { name: update, path: launcher/update, retention-days: 7 }
   try:
     # Presses real keys through the start screen, a flight, pause and restart, on Windows. There is no graphics card, so it is drawn slowly and very small.
     needs: build
@@ -60,16 +72,38 @@ jobs:
         run: |
           "./Leviathan Skies/LeviathanSkies.console.exe" --rendering-driver d3d12 --audio-driver Dummy --resolution 192x108 -- tryout mission=${{ matrix.mission }} 2>&1 | tee try.log || true
           grep 'tryout: all good' try.log
+  try-launcher:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/download-artifact@v6
+        with: { name: windows, path: build }
+      - uses: actions/download-artifact@v6
+        with: { name: update, path: update }
+      - shell: bash
+        run: dotnet run -c Release --project launcher/tests -- update/LeviathanSkies-Launcher.exe update "build/Leviathan Skies"
   publish:
     if: github.ref == 'refs/heads/main'
-    needs: [test, build, try]
+    needs: [test, build, try, try-launcher]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
       - uses: actions/download-artifact@v6
         with: { name: windows }
+      - uses: actions/download-artifact@v6
+        with: { name: update, path: update }
       - env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
         run: |
           zip -qr LeviathanSkies-Windows.zip "Leviathan Skies"
-          gh release view godot-latest >/dev/null 2>&1 || gh release create godot-latest --prerelease --target "$GITHUB_SHA" --title "Leviathan Skies for Windows (test build)" --notes "The newest Windows build of the Godot version. Unzip it, open the folder and start LeviathanSkies.exe. Windows may warn that it doesn't know the program: choose More info, then Run anyway."
-          gh release upload godot-latest LeviathanSkies-Windows.zip --clobber
+          gh release view godot-latest >/dev/null 2>&1 || gh release create godot-latest --prerelease --target "$GITHUB_SHA" --title "Leviathan Skies for Windows (test build)" --notes ""
+          gh release edit godot-latest --notes "**Download LeviathanSkies-Launcher.exe and start it.** It installs the game, starts it, and patches it from then on. The first time, Windows may warn that it doesn't know the program: choose More info, then Run anyway. The zip is the same game without a launcher or updates."
+          # The manifest goes last: from that moment launchers ask for the new pack.
+          gh release upload godot-latest update/*.pack update/LeviathanSkies-Launcher.exe LeviathanSkies-Windows.zip --clobber
+          gh release upload godot-latest update/game.manifest --clobber
+          # Keep the pack before this one, for downloads that are still running.
+          gh release view godot-latest --json assets --jq '[.assets[] | select(.name | endswith(".pack"))] | sort_by(.createdAt) | .[:-2][].name' |
+            while read -r old; do gh release delete-asset godot-latest "$old" --yes; done
