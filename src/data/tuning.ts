@@ -120,6 +120,7 @@ export interface PilotType {
   points: number;
   turn: number; // share of the player's turn rate
   thrust: number; // share of the player's engine power
+  floor: number; // metres above the ground it dares to follow you down to. 180: stays up there, and hops over hills instead of steering round them
   style: 'dogfight' | 'slash' | 'bomber' | 'sniper' | 'cruise'; // slash: fast pass, fire, run, come back
   /** What sets it apart. panic: weaves wildly when locked. flank: waits behind you, not beside you. overshoot: brakes hard so a chaser flies past. */
   trick: 'panic' | 'flank' | 'charge' | 'overshoot' | 'none';
@@ -140,20 +141,20 @@ export interface PilotType {
 }
 export const pilotTypes = {
   /** Trainee: one missile kills it. */
-  kite: { label: 'KITE', hp: 50, points: 100, turn: 0.65, thrust: 0.9, style: 'dogfight', reaction: 0.8, missileWait: 14, flares: 0, flareChance: 0, dodgeChance: 0.35, breakChance: 0.1, trick: 'panic', counter: 0, patience: 99, shotAngle: 0.1, moves: ['break', 'dive'] },
+  kite: { label: 'KITE', hp: 50, points: 100, turn: 0.65, thrust: 0.9, floor: 180, style: 'dogfight', reaction: 0.8, missileWait: 14, flares: 0, flareChance: 0, dodgeChance: 0.35, breakChance: 0.1, trick: 'panic', counter: 0, patience: 99, shotAngle: 0.1, moves: ['break', 'dive'] },
   /** Standard dogfighter. */
-  jackal: { label: 'JACKAL', hp: 100, points: 250, turn: 0.8, thrust: 1, style: 'dogfight', reaction: 0.45, missileWait: 8, flares: 2, flareChance: 0.35, dodgeChance: 0.6, breakChance: 0.6, trick: 'flank', counter: 0.5, patience: 5, shotAngle: -0.25, moves: ['break', 'dive', 'scissors', 'cloud'] },
+  jackal: { label: 'JACKAL', hp: 100, points: 250, turn: 0.8, thrust: 1, floor: 70, style: 'dogfight', reaction: 0.45, missileWait: 8, flares: 2, flareChance: 0.35, dodgeChance: 0.6, breakChance: 0.6, trick: 'flank', counter: 0.5, patience: 5, shotAngle: -0.25, moves: ['break', 'dive', 'scissors', 'cloud'] },
   /** Fast but turns badly: catch it as it comes in or runs. */
-  bolt: { label: 'BOLT', hp: 80, points: 250, turn: 0.65, thrust: 1.7, style: 'slash', reaction: 0.5, missileWait: 6, flares: 2, flareChance: 0.5, dodgeChance: 0.3, breakChance: 0.4, trick: 'charge', counter: 1, patience: 99, shotAngle: -1, moves: ['climb', 'cloud'] },
+  bolt: { label: 'BOLT', hp: 80, points: 250, turn: 0.65, thrust: 1.7, floor: 180, style: 'slash', reaction: 0.5, missileWait: 6, flares: 2, flareChance: 0.5, dodgeChance: 0.3, breakChance: 0.4, trick: 'charge', counter: 1, patience: 99, shotAngle: -1, moves: ['climb', 'cloud'] },
   /** Shakes off careless missiles: get close or use the gun. */
-  ace: { label: 'ACE', hp: 180, points: 1000, turn: 0.95, thrust: 1.15, style: 'dogfight', reaction: 0.25, missileWait: 5, flares: 4, flareChance: 0.5, dodgeChance: 0.9, breakChance: 0.95, trick: 'overshoot', counter: 0.8, patience: 2, shotAngle: -0.45, moves: ['break', 'climb', 'scissors', 'dive', 'cloud'] },
+  ace: { label: 'ACE', hp: 180, points: 1000, turn: 0.95, thrust: 1.15, floor: 50, style: 'dogfight', reaction: 0.25, missileWait: 5, flares: 4, flareChance: 0.5, dodgeChance: 0.9, breakChance: 0.95, trick: 'overshoot', counter: 0.8, patience: 2, shotAngle: -0.45, moves: ['break', 'climb', 'scissors', 'dive', 'cloud'] },
   /** Bomber: flies straight for the station and ignores you. */
-  ox: { label: 'OX', hp: 100, points: 400, turn: 0.4, thrust: 0.6, style: 'bomber', reaction: 1, missileWait: 99, flares: 1, flareChance: 0.3, dodgeChance: 0, breakChance: 0, trick: 'none', counter: 0, patience: 99, shotAngle: 1, moves: [] },
+  ox: { label: 'OX', hp: 100, points: 400, turn: 0.4, thrust: 0.6, floor: 180, style: 'bomber', reaction: 1, missileWait: 99, flares: 1, flareChance: 0.3, dodgeChance: 0, breakChance: 0, trick: 'none', counter: 0, patience: 99, shotAngle: 1, moves: [] },
   /** Sniper: keeps its distance and fires long-range missiles. Close in, hide, or outrange it. */
-  lancer: { label: 'LANCER', hp: 90, points: 400, turn: 0.75, thrust: 0.95, style: 'sniper', reaction: 0.5, missileWait: 16, flares: 2, flareChance: 0.6, dodgeChance: 0.6, breakChance: 0.6, trick: 'none', counter: 0, patience: 99, shotAngle: 1, moves: [] },
+  lancer: { label: 'LANCER', hp: 90, points: 400, turn: 0.75, thrust: 0.95, floor: 180, style: 'sniper', reaction: 0.5, missileWait: 16, flares: 2, flareChance: 0.6, dodgeChance: 0.6, breakChance: 0.6, trick: 'none', counter: 0, patience: 99, shotAngle: 1, moves: [] },
   /** Cruise missile: follows the canyon at a steady speed and never dodges. The canyon walls are what protects it. */
-  dart: { label: 'CRUISE MISSILE', hp: 40, points: 300, turn: 1, thrust: 1, style: 'cruise', reaction: 1, missileWait: 99, flares: 0, flareChance: 0, dodgeChance: 0, breakChance: 0, trick: 'none', counter: 0, patience: 99, shotAngle: 1, moves: [] },
-  wingman: { label: 'ROOK', hp: 100, points: 0, turn: 0.85, thrust: 1.25, style: 'dogfight', reaction: 0.4, missileWait: 10, flares: 4, flareChance: 0.6, dodgeChance: 0.8, breakChance: 0.3, trick: 'none', counter: 0.5, patience: 6, shotAngle: -0.3, moves: ['break', 'climb', 'scissors'] },
+  dart: { label: 'CRUISE MISSILE', hp: 40, points: 300, turn: 1, thrust: 1, floor: 180, style: 'cruise', reaction: 1, missileWait: 99, flares: 0, flareChance: 0, dodgeChance: 0, breakChance: 0, trick: 'none', counter: 0, patience: 99, shotAngle: 1, moves: [] },
+  wingman: { label: 'ROOK', hp: 100, points: 0, turn: 0.85, thrust: 1.25, floor: 90, style: 'dogfight', reaction: 0.4, missileWait: 10, flares: 4, flareChance: 0.6, dodgeChance: 0.8, breakChance: 0.3, trick: 'none', counter: 0.5, patience: 6, shotAngle: -0.3, moves: ['break', 'climb', 'scissors'] },
 } satisfies Record<string, PilotType>;
 export type Kind = keyof typeof pilotTypes;
 /** Cruise missiles: speed, height above the canyon floor, distance between them. */
@@ -219,12 +220,13 @@ export interface Level {
   strikeBack: number; // chance of attacking straight after shaking off a missile, instead of flying level for a moment
   nerve: number; // multiplies the chance of a counter-attack and shortens the circling before an attack
   burst: number; // seconds of gunfire at a time
+  low: boolean; // whether they follow you down low
   damage: number; // share of damage you take
 }
 export const levels = {
-  cadet: { label: 'Cadet: relaxed', breaks: 0.3, slots: 2, gap: 4.5, wait: 1, turn: 1, strikeBack: 0, nerve: 1, burst: 0.5, damage: 0.6 },
-  pilot: { label: 'Pilot: normal', breaks: 1, slots: 2, gap: 3.4, wait: 0.75, turn: 1.08, strikeBack: 0.65, nerve: 1.6, burst: 0.8, damage: 0.75 },
-  ace: { label: 'Ace: hard', breaks: 1.35, slots: 3, gap: 2.6, wait: 0.55, turn: 1.15, strikeBack: 0.9, nerve: 2.4, burst: 1, damage: 0.95 },
+  cadet: { label: 'Cadet: relaxed', breaks: 0.3, slots: 2, gap: 4.5, wait: 1, turn: 1, strikeBack: 0, nerve: 1, burst: 0.5, low: false, damage: 0.6 },
+  pilot: { label: 'Pilot: normal', breaks: 1, slots: 2, gap: 3.4, wait: 0.75, turn: 1.08, strikeBack: 0.65, nerve: 1.6, burst: 0.8, low: true, damage: 0.75 },
+  ace: { label: 'Ace: hard', breaks: 1.35, slots: 3, gap: 2.6, wait: 0.55, turn: 1.15, strikeBack: 0.9, nerve: 2.4, burst: 1, low: true, damage: 0.95 },
 } satisfies Record<string, Level>;
 export type LevelName = keyof typeof levels;
 
