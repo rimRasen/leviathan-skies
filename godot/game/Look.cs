@@ -35,7 +35,7 @@ public sealed record Look
     public static readonly Look Dawn = new()
     {
         From = 52, Height = 13, Light = new("ffc48e"), Power = 2.6f, Horizon = new("d3bcc2"), Zenith = new("3f6fb2"), Glow = new("ffcb8a"), Veil = new("ffdccb"), Disc = new("fff0d0"),
-        Sea = new("12303c"), CloudSky = new("9fb2dc"), CloudGround = new("8a7f92"), Haze = new(1.2f, 3, 0.8f), Cover = 0.6f,
+        Sea = new("12303c"), CloudSky = new("9fb2dc"), CloudGround = new("8a7f92"), Haze = new(0.75f, 3, 0.75f), Cover = 0.6f,
     };
 
     public static Vector3 Linear(Color c, float scale = 1) { c = c.SrgbToLinear(); return new Vector3(c.R, c.G, c.B) * scale; }

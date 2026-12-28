@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Leviathan</RootNamespace>
     <LangVersion>latest</LangVersion>
+    <Optimize>true</Optimize>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>

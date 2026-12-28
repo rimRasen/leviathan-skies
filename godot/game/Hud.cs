@@ -156,7 +156,7 @@ public sealed partial class Hud(Settings settings, Font font) : Control
                 float k = ahead ? 1 : -1, a = Mathf.Atan2((s.Y - h / 2) * k, (s.X - w / 2) * k), r = Math.Min(w, h) * 0.3f; Vector2 way = new(Mathf.Cos(a), Mathf.Sin(a)), c = new(w / 2, h / 2);
                 Arrow(c.X + way.X * r, c.Y + way.Y * r, a, colour); Text($"{range / 1000:0.0} km", c.X + way.X * (r - 32), c.Y + way.Y * (r - 32), 14, colour);
             }
-            if (mine && range < Weapons.GunRange) { var (q, front) = Screen(Combat.LeadPoint(f0, f, Weapons.GunSpeed)); if (front) { Ring(q, 11, C.Goal); Ring(q, 2, C.Goal); } }
+            if (mine && range < Sim.Weapons.GunRange) { var (q, front) = Screen(Combat.LeadPoint(f0, f, Sim.Weapons.GunSpeed)); if (front) { Ring(q, 11, C.Goal); Ring(q, 2, C.Goal); } }
         }
         if (world.Time < hitUntil && Screen(hitAt) is (var z, true)) foreach (var d in new Vector2[] { new(1, 1), new(1, -1), new(-1, 1), new(-1, -1) }) DrawLine(z + d * (killed ? 14 : 8), z + d * (killed ? 30 : 17), killed ? C.Danger : Colors.White, killed ? 4 : 2.5f, true);
         foreach (var s in world.Seats) foreach (var (f, name) in new[] { (s.Wingman, "ROOK"), (s == me ? null : s.Fighter, "FRIEND") })

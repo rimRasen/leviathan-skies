@@ -10,7 +10,9 @@ namespace Leviathan.Game;
 /// </summary>
 public sealed class LandMap
 {
-    private const int Tile = 256, Edge = 4, Whole = 2048;
+    private const int Edge = 4, Whole = 2048;
+    // Test pictures are made without a graphics card, where this is slow: FAST=1 halves it.
+    private static readonly int Tile = OS.GetEnvironment("FAST") == "1" ? 128 : 256;
     private const double Span = 82000;
     private readonly RenderingDevice rd = RenderingServer.GetRenderingDevice();
     private readonly Rid drawShader, leanShader, shineShader, draw, lean, shine, work, height, light;

@@ -31,6 +31,8 @@ public sealed class Settings
     public float HudSize { get; set; } = 1;
     public int HudColours { get; set; }
     public Quality Quality { get; set; } = Quality.High;
+    /// <summary>The player chose the graphics level, so the game leaves it alone.</summary>
+    public bool QualityPicked { get; set; }
     public bool Fullscreen { get; set; } = true;
     public int Best { get; set; }
     public string BestRank { get; set; } = "";

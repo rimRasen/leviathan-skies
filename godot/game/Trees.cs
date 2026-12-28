@@ -67,10 +67,13 @@ public sealed partial class Trees : Node3D
         return [.. o];
     }
 
-    public void Update(Vec eye)
+    /// <summary>Squares of trees not yet shown.</summary>
+    public int Pending { get; private set; }
+
+    public void Update(Vec eye, int most)
     {
         Visible = eye.Y - Land.Surface(eye.X, eye.Z) < 2600;
-        if (!Visible) return;
+        Pending = 0; if (!Visible) return;
         int cx = (int)Math.Floor(eye.X / Cell), cz = (int)Math.Floor(eye.Z / Cell), built = 0;
         foreach (var (key, s) in squares.ToArray()) if (Math.Max(Math.Abs(key.Item1 - cx), Math.Abs(key.Item2 - cz)) > Radius + 1) { s.Node?.QueueFree(); squares.Remove(key); }
         if (moves != Space.Moves) { moves = Space.Moves; foreach (var (key, s) in squares) if (s.Node != null) s.Node.Position = Space.At(new(key.Item1 * Cell, 0, key.Item2 * Cell)); }
@@ -79,7 +82,8 @@ public sealed partial class Trees : Node3D
             var key = (cx + i, cz + j); bool close = Math.Abs(i) <= 1 && Math.Abs(j) <= 1;
             if (!squares.TryGetValue(key, out var s)) { var (a, b) = key; squares[key] = s = new() { Making = Task.Run(() => Grow(a, b)) }; }
             if (s.Making is { IsCompleted: true }) { s.Trees = s.Making.Result; s.Making = null; s.Near = !close; }
-            if (s.Trees != null && s.Near != close && built < 2) { built++; s.Node?.QueueFree(); s.Near = close; AddChild(s.Node = Plant(s.Trees, key, close)); }
+            if (s.Trees != null && s.Near != close && built < most) { built++; s.Node?.QueueFree(); s.Near = close; AddChild(s.Node = Plant(s.Trees, key, close)); }
+            if (s.Node == null) Pending++;
         }
     }
     private Node3D Plant(Tree[] trees, (int X, int Z) key, bool close)

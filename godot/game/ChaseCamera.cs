@@ -64,7 +64,9 @@ public sealed class ChaseCamera(Camera3D camera, Settings settings)
     public void Orbit(Vec middle, double time, double far, double high)
     {
         double a = time * 0.035 + 2.2; Eye = middle + new Vec(Math.Cos(a) * far, high, Math.Sin(a) * far); fresh = true;
-        camera.Basis = Basis.LookingAt((middle - Eye).V3() + new Vector3((float)Math.Sin(a), 0, -(float)Math.Cos(a)) * (float)far * 0.28f, Vector3.Up); camera.Fov = 50;
+        camera.Basis = Basis.LookingAt((middle - Eye).V3() - new Vector3((float)Math.Sin(a), 0, -(float)Math.Cos(a)) * (float)far * 0.28f, Vector3.Up); camera.Fov = 50;
     }
+    /// <summary>Looks from one place at another, for pictures.</summary>
+    public void Watch(Vec from, Vec to, float fov) { Eye = from; fresh = true; camera.Basis = Basis.LookingAt((to - from).V3(), Vector3.Up); camera.Fov = fov; }
     public void Place() => camera.Position = Space.At(Eye);
 }

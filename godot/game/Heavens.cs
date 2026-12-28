@@ -19,11 +19,11 @@ public sealed partial class Heavens : Node3D
         Air = new Environment
         {
             BackgroundMode = Environment.BGMode.Sky, Sky = new Sky { SkyMaterial = sky, RadianceSize = Sky.RadianceSizeEnum.Size256, ProcessMode = Sky.ProcessModeEnum.Quality },
-            AmbientLightSource = Environment.AmbientSource.Sky, AmbientLightEnergy = 0.85f, ReflectedLightSource = Environment.ReflectionSource.Sky,
+            AmbientLightSource = Environment.AmbientSource.Sky, AmbientLightEnergy = 1.05f, ReflectedLightSource = Environment.ReflectionSource.Sky,
             TonemapMode = Environment.ToneMapper.Agx, TonemapExposure = 1.25f, TonemapWhite = 8,
             SsaoEnabled = true, SsaoRadius = 6, SsaoIntensity = 2, SsaoPower = 1.4f,
             GlowEnabled = true, GlowIntensity = 0.55f, GlowBloom = 0.02f, GlowHdrThreshold = 1.6f, GlowBlendMode = Environment.GlowBlendModeEnum.Additive,
-            AdjustmentEnabled = true, AdjustmentContrast = 1.08f, AdjustmentSaturation = 1.14f,
+            AdjustmentEnabled = true, AdjustmentContrast = 1.17f, AdjustmentSaturation = 1.2f,
         };
         AddChild(new WorldEnvironment { Environment = Air });
         Sun = new DirectionalLight3D

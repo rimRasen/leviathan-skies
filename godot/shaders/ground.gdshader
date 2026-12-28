@@ -36,6 +36,13 @@ void fragment() {
 	vec3 up = normalize(vec3(tip.x, sqrt(max(0.02, 1.0 - dot(tip, tip))), tip.y));
 	float h = at.y, slope = length(up.xz) / up.y, ridge = lean.b * 2.0 - 1.0, away = length(at - eye);
 	vec3 fine = texture(noise, TURN * at.xz / 290.0).rgb, mid = texture(noise, at.zx / 1130.0).rgb, wide = texture(noise, at.xz / 9700.0).rgb;
+	vec2 side = pow(abs(up.xz) + 0.001, vec2(6.0)); side /= side.x + side.y;
+	// On steep ground, seen from the side instead: from above it would be drawn out into long streaks.
+	float steep = smoothstep(0.55, 1.0, slope);
+	if (steep > 0.0) {
+		fine = mix(fine, texture(noise, at.zy / 290.0).rgb * side.x + texture(noise, at.xy / 290.0).rgb * side.y, steep);
+		mid = mix(mid, texture(noise, at.zy / 1130.0).rgb * side.x + texture(noise, at.xy / 1130.0).rgb * side.y, steep);
+	}
 	float rough = (fine.r - 0.5) * 0.6 + (mid.r - 0.5) * 0.4;
 	vec4 land = region_of(at.xz + (vec2(mid.r, fine.r) - 0.5) * vec2(900.0, 260.0));
 	float gold = smoothstep(0.08, 0.4, land.b), sand = smoothstep(0.42, 0.72, land.b + rough * 0.45), autumn = smoothstep(0.2, 0.7, land.r), burnt = smoothstep(0.25, 0.7, land.a + rough * 0.4);
@@ -131,7 +138,6 @@ void fragment() {
 	float bare = smoothstep(0.66, 0.92, slope + rough * 0.45 + ridge * 0.1 - sand * 0.2);
 	vec3 push = vec3(lean2.x, 0.0, lean2.y);
 	if (bare > 0.0) {
-		vec2 side = pow(abs(up.xz) + 0.001, vec2(6.0)); side /= side.x + side.y;
 		vec2 a = vec2(at.z, -at.y), b = vec2(at.x, -at.y);
 		float w1 = max(fwidth(at.x), max(fwidth(at.y), fwidth(at.z))), l1 = log2(max(1.0, w1 * 1024.0 / 85.0)), l2 = log2(max(1.0, w1 * 1024.0 / 560.0));
 		vec3 ra = textureLod(rock_map, a / 85.0, l1).rgb, rb = textureLod(rock_map, b / 85.0, l1).rgb, ra2 = textureLod(rock_map, a / 560.0, l2).rgb, rb2 = textureLod(rock_map, b / 560.0, l2).rgb;
