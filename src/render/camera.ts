@@ -42,12 +42,14 @@ export class ChaseCamera {
     cam.rotateX(shake * (Math.sin(time * 47) + Math.sin(time * 71.3)));
     cam.rotateY(shake * (Math.sin(time * 53.7) + Math.sin(time * 83.1)));
     // A fixed-looking frame round you needs a steadier view than the chase camera's.
-    cam.fov = own ? lerp(66, 72, smoothstep(150, 600, jet.speed)) : lerp(this.feel.fovSlow, this.feel.fovFast, smoothstep(120, 600, jet.speed));
+    cam.fov = own ? 66 + 6 * this.feel.speedFov * smoothstep(150, 600, jet.speed) : this.wide(jet.speed);
     cam.near = own ? 2.2 : 1; // from the cockpit, skips the jet's own canopy frame
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
   }
   private neck = { x: 0, y: 0 };
+  /** The view opens up with speed, as much as the player wants. */
+  private wide(speed: number): number { return lerp(this.feel.fovSlow, this.feel.fovFast, this.feel.speedFov * smoothstep(120, 600, speed)); }
 
   reset(): void { this.fresh = true; this.jolt = 0; }
   /** Shake from an impact. 1 is a direct hit on you. */
@@ -88,7 +90,7 @@ export class ChaseCamera {
     cam.rotateX(shake * (Math.sin(time * 47) + Math.sin(time * 71.3)));
     cam.rotateY(shake * (Math.sin(time * 53.7) + Math.sin(time * 83.1)));
 
-    cam.fov = lerp(this.feel.fovSlow, this.feel.fovFast, smoothstep(120, 600, jet.speed));
+    cam.fov = this.wide(jet.speed);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
   }

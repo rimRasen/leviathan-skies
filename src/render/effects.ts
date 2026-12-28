@@ -12,7 +12,7 @@ import { SMOKE_BODY, Sprites } from './sprites';
 const PUFFS = 3000;
 const screen = (hex: number): THREE.Color => new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace); // sprites skip tone mapping
 const WHITE = screen(0xf2f4f5), DARK = screen(0x3c3a39), SMOKE = screen(0x8b8784), FIRE = screen(0xff8a2d), HOT = screen(0xffe9b0), GOLD = screen(0xffc83d);
-interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; from: number; to: number; a: THREE.Color; b: THREE.Color; turn: number }
+interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; from: number; to: number; a: THREE.Color; b: THREE.Color; turn: number; strength: number }
 const fiery = (c: THREE.Color): boolean => c === FIRE || c === HOT || c === GOLD;
 
 /** Smoke, fire and flares: one pool of soft puffs, drawn in a single call. */
@@ -21,8 +21,8 @@ class Puffs {
   readonly mesh = this.sprites.mesh;
   private list: (Puff | null)[] = new Array(PUFFS).fill(null);
   private next = 0;
-  add(p: Vec3, v: Vec3, life: number, from: number, to: number, a: THREE.Color, b: THREE.Color): void {
-    this.list[this.next] = { x: p.x, y: p.y, z: p.z, vx: v.x, vy: v.y, vz: v.z, age: 0, life, from, to, a, b, turn: Math.random() * 6.283 };
+  add(p: Vec3, v: Vec3, life: number, from: number, to: number, a: THREE.Color, b: THREE.Color, strength = 1): void {
+    this.list[this.next] = { x: p.x, y: p.y, z: p.z, vx: v.x, vy: v.y, vz: v.z, age: 0, life, from, to, a, b, turn: Math.random() * 6.283, strength };
     this.next = (this.next + 1) % PUFFS;
   }
   update(dt: number, eye: THREE.Vector3): void {
@@ -38,7 +38,7 @@ class Puffs {
       const far = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z), glow = (fiery(p.a) ? 1 - mix : 0) + (fiery(p.b) ? mix : 0);
       const size = (p.from + (p.to - p.from) * Math.sqrt(t)) * 1.7;
       // Thin out with age, and never blind the player by passing close to the camera.
-      const alpha = (glow > 0.5 ? 1 : 0.6) * (1 - t) * Math.min(1, far / (size * 6));
+      const alpha = p.strength * (glow > 0.5 ? 1 : 0.6) * (1 - t) * Math.min(1, far / (size * 6));
       this.sprites.add(p.x, p.y, p.z, Math.max(size, far * 0.0012), p.a.r + (p.b.r - p.a.r) * mix, p.a.g + (p.b.g - p.a.g) * mix, p.a.b + (p.b.b - p.a.b) * mix, alpha, glow * 0.85, p.turn);
     });
     this.sprites.send();
@@ -67,6 +67,9 @@ export class CombatView {
   private missiles: THREE.InstancedMesh;
   private tracers = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 16), new THREE.MeshBasicMaterial({ color: 0xffd873, fog: false }), TRACERS);
   private smokeWait = 0;
+  /** Reduced flashes: the bright burst of an explosion and the glow of a hit are much fainter. */
+  calm = false;
+  private get burst(): number { return this.calm ? 0.35 : 1; }
 
   constructor() {
     const model = shapeOf('ground', 'missile');
@@ -81,7 +84,7 @@ export class CombatView {
   explode(p: Vec3, size: number, v: Vec3 = { x: 0, y: 0, z: 0 }): void {
     const r = (): number => Math.random() - 0.5;
     if (size >= 1) {
-      this.puffs.add(p, v, 0.12, 9 * size, 15 * size, HOT, HOT); // flash
+      this.puffs.add(p, v, 0.12, 9 * size, 15 * size, HOT, HOT, this.burst); // flash
       for (let i = 0; i < 12 * size; i++) this.puffs.add(p, { x: v.x + r() * 260, y: v.y + r() * 260, z: v.z + r() * 260 }, 0.4 + Math.random() * 0.7, 0.55, 0.2, HOT, FIRE); // sparks
       for (let i = 0; i < 5 * size; i++) this.puffs.add(p, { x: v.x * 0.5 + r() * 40, y: v.y * 0.5 + 6 + r() * 30, z: v.z * 0.5 + r() * 40 }, 1.6 + Math.random() * 1.6, 3 * size, 9 * size, DARK, SMOKE); // smoke that hangs
     }
@@ -113,7 +116,7 @@ export class CombatView {
         this.puffs.add({ x: at.x, y: at.y + 6, z: at.z }, { x: Math.cos(a) * out * 0.4, y: 40 + Math.random() * 70, z: Math.sin(a) * out * 0.4 }, 1.2 + Math.random() * 1.4, 5, big * 6, FIRE, DARK);
         this.puffs.add(at, { x: Math.cos(a) * out * 2, y: 20 + Math.random() * 60, z: Math.sin(a) * out * 2 }, 0.8, 1.6, 0.6, HOT, FIRE);
       }
-      this.puffs.add(at, still, 0.2, 30 * big / 2, 45 * big / 2, HOT, HOT);
+      this.puffs.add(at, still, 0.2, 30 * big / 2, 45 * big / 2, HOT, HOT, this.burst);
       if (base) { base.dead = true; base.view.char(); }
     } else if (e.type === 'hit') {
       const jet = this.jets.get(e.on.id), v = e.on.jet;
@@ -208,7 +211,7 @@ export class CombatView {
         const way = new THREE.Vector3(t ? t.x - at.x : 0, 0, t ? t.z - at.z : 0).applyQuaternion(base.view.group.quaternion.clone().invert());
         if (f.alive) {
           base.view.aim(world.time, t ? way.x : null, way.z);
-          base.flash = Math.max(0, base.flash - dt); base.view.glow(base.flash > 0 ? 1 : 0);
+          base.flash = Math.max(0, base.flash - dt); base.view.glow(base.flash > 0 ? this.burst : 0);
           this.shown.set(f.id, base.view.group.position.clone());
         } else if (smoke && Math.random() < 0.25) this.puffs.add({ x: at.x, y: at.y + 4, z: at.z }, { x: 6 + Math.random() * 6, y: 26 + Math.random() * 10, z: 4 }, 7, 6, 34, DARK, DARK);
         continue;
@@ -232,7 +235,7 @@ export class CombatView {
       if (dt > 0) view.updateTrails(f.jet.gLoad, p.distanceTo(jet.last) > 100); // no streak after being moved
       jet.last.copy(p);
       jet.flash = Math.max(0, jet.flash - dt);
-      this.glow(jet, jet.flash > 0 ? 1 : 0);
+      this.glow(jet, jet.flash > 0 ? this.burst : 0);
       // Signature trails, to tell them apart from far away.
       if (smoke && (f.kind === 'ace' || (f.kind === 'bolt' && f.jet.throttle > 0.8))) this.puffs.add(p, still, f.kind === 'ace' ? 1.8 : 0.9, 0.9, 0.5, f.kind === 'ace' ? GOLD : HOT, f.kind === 'ace' ? GOLD : FIRE);
       this.shown.set(f.id, p.clone());

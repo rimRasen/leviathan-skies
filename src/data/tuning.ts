@@ -73,10 +73,14 @@ export const defaultFeel = {
   cameraLag: 0.22,
   fovSlow: 58,
   fovFast: 86,
+  speedFov: 1, // how much of that widening you get: 0 keeps the view still
   shake: 1,
+  flashes: true, // off: lightning, explosions and hits light up much less
   streaks: 1,
 };
 export type FeelTuning = typeof defaultFeel;
+/** Starting values when the system asks for reduced motion. The player can still change them. */
+export const calmFeel = { shake: 0, speedFov: 0.3, flashes: false } satisfies Partial<FeelTuning>;
 
 export const defaultWeapons = {
   // Missiles

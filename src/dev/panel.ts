@@ -1,19 +1,24 @@
 import GUI from 'lil-gui';
 import type * as THREE from 'three';
-import { defaultAssist, defaultFeel, defaultFlight } from '../data/tuning';
+import { calmFeel, defaultAssist, defaultFeel, defaultFlight } from '../data/tuning';
 import type { World } from '../sim/world';
 import { DEG, forwardOf } from '../sim/math';
 
 const STORE = 'jet-tuning-2';
 
+const wantsCalm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const freshTuning = () => ({ flight: { ...defaultFlight }, assist: { ...defaultAssist }, feel: { ...defaultFeel, ...(wantsCalm() ? calmFeel : {}) } });
+
 export function loadTuning() {
-  const all = { flight: { ...defaultFlight }, assist: { ...defaultAssist }, feel: { ...defaultFeel } };
+  const all = freshTuning();
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) ?? '{}');
     for (const part of ['flight', 'assist', 'feel'] as const) {
       const target = all[part] as Record<string, unknown>;
       for (const [k, v] of Object.entries(saved[part] ?? {})) if (typeof v === typeof target[k]) target[k] = v;
     }
+    // Older saves stored full shake for everyone, before there was a setting to choose it.
+    if (wantsCalm() && saved.feel?.shake === 1 && saved.feel.speedFov === undefined) all.feel.shake = calmFeel.shake;
     // Older saves had one switch for everything.
     if (saved.feel?.invertPitch === true) all.feel.invertMouse = all.feel.invertKeys = all.feel.invertPad = true;
   } catch { /* damaged save: use the defaults */ }
@@ -37,7 +42,7 @@ export function createPanel(tuning: Tuning): GUI {
   }
   gui.onChange(() => saveTuning(tuning));
   gui.add({ copy: () => navigator.clipboard.writeText(JSON.stringify(tuning, null, 2)) }, 'copy').name('Copy settings');
-  gui.add({ reset: () => { gui.reset(); for (const part of ['flight', 'assist', 'feel'] as const) Object.assign(tuning[part], defaults[part]); gui.controllersRecursive().forEach((c) => c.updateDisplay()); localStorage.removeItem(STORE); } }, 'reset').name('Reset to defaults');
+  gui.add({ reset: () => { gui.reset(); const fresh = freshTuning(); for (const part of ['flight', 'assist', 'feel'] as const) Object.assign(tuning[part], fresh[part]); gui.controllersRecursive().forEach((c) => c.updateDisplay()); localStorage.removeItem(STORE); } }, 'reset').name('Reset to defaults');
   gui.hide();
   return gui;
 }
