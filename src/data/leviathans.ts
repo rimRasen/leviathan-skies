@@ -29,8 +29,10 @@ export interface Leviathan {
   tunnel?: { x: number; y: number; stern: number; bow: number; thick: number };
   /** Half of its width and length, for spreading explosions. */
   spread: { x: number; z: number };
-  /** Drawn from a file in public/models. Left out: drawn as its boxes. */
+  /** Drawn from a file in public/models. Left out, or not loaded: drawn as its boxes. */
   model?: string;
+  /** Where its back breaks when it falls (z). Left out: it falls whole. */
+  breakAt?: number;
 }
 const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, sweep?: number): Box => ({ min: vec(x0, y0, z0), max: vec(x1, y1, z1), sweep });
 /** The same box on both sides. */
@@ -55,7 +57,7 @@ const flagship: Leviathan = {
  * The reactors sit in recesses in the tunnel walls, so they can only be seen from inside or right behind the stern.
  */
 const drover: Leviathan = {
-  name: 'DROVER', speed: 95, height: 1950, route: { kind: 'oval', leg: 9500, radius: 2200 }, solid: true, spread: { x: 130, z: 480 },
+  name: 'DROVER', speed: 95, height: 1950, route: { kind: 'oval', leg: 9500, radius: 2200 }, solid: true, spread: { x: 130, z: 480 }, model: 'drover', breakAt: -110,
   tunnel: { x: 80, y: 45, stern: 350, bow: -350, thick: 12 },
   mounts: {
     bay: [vec(137, 0, -190), vec(-137, 0, -190), vec(137, 0, 190), vec(-137, 0, 190)],

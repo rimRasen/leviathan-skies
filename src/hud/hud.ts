@@ -346,7 +346,8 @@ export class Hud {
       if (ring) this.text(world.rings.length > 1 ? `${world.goalText}: ring ${world.ringsDone + 1} of ${world.rings.length}` : world.goalText, 28, 26, 18, '#ffe08a', 'left');
       else if (stage && needed!.size) this.text(stage.either || stage.seconds ? stage.goal : `${stage.goal}: ${needed!.size} left`, 28, 26, 18, '#ffe08a', 'left');
       if (stage?.either) this.text(stage.either.map((way) => way.map((k) => `${targetInfo(k).label}S LEFT ${[...needed!].filter((f) => f.kind === k).length}`).join(', ')).join('  or  '), 28, 48, 14, GREEN, 'left');
-      if (stage?.hull === 'open') { const t = Math.ceil(world.boss!.openFor); this.text(t > 0 ? `STERN DOORS OPEN: ${t} s` : 'STERN DOORS SHUT: IT IS TURNING', 28, 68, 14, t > 12 ? GREEN : t > 0 ? RED : AMBER, 'left'); }
+      if (stage?.hull && world.boss!.burning) { if (world.inside && world.boss!.fire !== null) this.text('FIRE BEHIND YOU: FULL POWER', 28, 68, 14, RED, 'left'); }
+      else if (stage?.hull === 'open') { const t = Math.ceil(world.boss!.openFor); this.text(t > 0 ? `STERN DOORS OPEN: ${t} s` : `STERN DOORS SHUT: OPEN IN ${Math.ceil(world.boss!.opensIn)} s`, 28, 68, 14, t > 12 ? GREEN : t > 0 ? RED : AMBER, 'left'); }
       if (stage?.seconds) this.text(`HULL FALLS IN ${Math.max(0, Math.ceil(stage.seconds - world.stageTime))} s: GET CLEAR`, 28, 48, 14, RED, 'left');
       if (ring) this.route(world, ring, toScreen);
       if (world.station) this.text(`STATION ${Math.max(0, Math.round((world.station.hp / world.station.maxHp) * 100))}%`, 28, 46, 14, world.station.hp > 50 ? FRIEND : RED, 'left');

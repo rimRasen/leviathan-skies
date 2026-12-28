@@ -130,7 +130,7 @@ export const LAND_LIGHT = /* glsl */ `
   vec2 landLight(vec3 w) {
     vec2 at = w.xz / ${(HALF * 2).toFixed(1)}, edge = smoothstep(vec2(0.5), vec2(0.485), abs(at));
     vec2 l = mix(vec2(1.0), texture2D(uLand, at + 0.5).rg, edge.x * edge.y);
-    return vec2(l.x * (1.0 - 0.8 * cloudShadow(w)), l.y);
+    return vec2(l.x * (1.0 - 0.8 * cloudShadow(w)), l.y * (1.0 - 0.7 * hullShadow(w)));
   }`;
 export const SHADED_LIGHTS = THREE.ShaderChunk.lights_fragment_begin
   .replaceAll('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= landSky.x;')

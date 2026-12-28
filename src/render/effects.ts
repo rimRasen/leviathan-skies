@@ -60,6 +60,7 @@ export class CombatView {
   private puffs = new Puffs();
   private boss = new BossView();
   private blastWait = 0;
+  private back = 0; // where the hull breaks, for one that does
   private jets = new Map<number, Shown>();
   private wrecks: Wreck[] = [];
   private bases = new Map<number, { view: GroundView; dead: boolean; flash: number }>();
@@ -97,6 +98,15 @@ export class CombatView {
 
   onEvent(e: World['events'][number]): void {
     if (e.type === 'struck') { this.explode(e.pos, 1); return; }
+    if (e.type === 'bossDown') {
+      // Its back breaks: fire bursts from the whole width of the gap.
+      if (this.back) for (let i = 0; i < 26; i++) {
+        const at = this.boss.group.localToWorld(new THREE.Vector3((Math.random() - 0.5) * 240, (Math.random() - 0.5) * 170, this.back + (Math.random() - 0.5) * 40));
+        this.explode(at, 3 + Math.random() * 4, { x: (Math.random() - 0.5) * 80, y: 30 + Math.random() * 40, z: (Math.random() - 0.5) * 80 });
+      }
+      return;
+    }
+    if (e.type === 'doors' || e.type === 'ignited') return;
     if (e.type === 'bombed' || e.type === 'bossGone') {
       const big = e.type === 'bossGone';
       for (let i = 0; i < (big ? 14 : 4); i++) {
@@ -155,6 +165,23 @@ export class CombatView {
     for (const s of this.spare) s.view.group.visible = s.view.extras.visible = false;
   }
 
+  /** The fire that runs through the tunnel, the burning gap of a broken hull, and its wreck. */
+  private hullFire(b: NonNullable<World['boss']>): void {
+    const t = b.design.tunnel, r = (n: number): number => (Math.random() - 0.5) * 2 * n;
+    if (!t) return;
+    const out = (z: number, y: number, x: number): Vec3 => b.place({ x, y, z }), v = { x: b.path.x * b.design.speed, y: 0, z: b.path.z * b.design.speed };
+    // Few and large: many layers over the whole screen would be slow to draw.
+    if (b.fire !== null) for (let i = 0; i < 2; i++) {
+      const z = b.fire + Math.random() * (i ? 200 : 30), past = z < t.bow || z > t.stern, grow = past ? 1.5 : 1;
+      if (z > t.stern + 60) continue;
+      this.puffs.add(out(z, r(t.y * 0.8) * grow, r(t.x * 0.85) * grow), { x: v.x + b.path.x * 200, y: past ? 25 : 0, z: v.z + b.path.z * 200 }, 0.35 + Math.random() * 0.35, 24, 44, i ? FIRE : HOT, i ? DARK : FIRE);
+    }
+    if (b.broken) for (const s of [-1, 1]) if (Math.random() < (b.gone ? 0.12 : 0.6)) {
+      const at = b.gone ? out(b.design.breakAt! + s * Math.random() * 380, 98, r(100)) : out(b.design.breakAt! + s * 6, r(80), r(120)); // off the torn edges, then all along the wreck's back
+      this.puffs.add(at, { x: b.gone ? 8 : v.x * 0.3, y: b.gone ? 30 : 20, z: b.gone ? 5 : v.z * 0.3 }, b.gone ? 11 : 5, 16, b.gone ? 90 : 60, FIRE, DARK);
+    }
+  }
+
   private glow(jet: Shown, amount: number): void {
     jet.view.group.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
@@ -194,7 +221,9 @@ export class CombatView {
       this.group.remove(base.view.group); base.view.dispose(); this.bases.delete(id);
     }
     this.boss.update(world.boss, alpha);
-    if ((world.boss?.falling || world.boss?.burning) && !world.boss.gone && (this.blastWait -= dt) < 0) {
+    this.back = world.boss?.design.breakAt ?? 0;
+    if (world.boss && smoke) this.hullFire(world.boss);
+    if (world.boss && (world.boss.falling || world.boss.burning) && !world.boss.gone && (this.blastWait -= dt) < 0) {
       // Coming apart on the way down.
       this.blastWait = 0.18;
       const { spread } = world.boss.design, solid = world.boss.design.solid;
@@ -206,7 +235,7 @@ export class CombatView {
       if (!f.kind) continue;
       if (isGround(f.kind)) {
         let base = this.bases.get(f.id);
-        if (!base) { base = { view: new GroundView(f.kind, !!f.mount && f.mount.y < 0), dead: false, flash: 0 }; this.bases.set(f.id, base); this.group.add(base.view.group); }
+        if (!base) { base = { view: new GroundView(f.kind, !!f.mount && f.mount.y < 0, !!f.mount && f.mount.x < 0), dead: false, flash: 0 }; this.bases.set(f.id, base); this.group.add(base.view.group); }
         const at = f.mount ? lerpVec(f.prevPos, f.jet.pos, alpha) : f.jet.pos, t = f.target?.jet.pos;
         base.view.group.position.set(at.x, at.y, at.z);
         if (f.mount) base.view.group.quaternion.set(f.jet.rot.x, f.jet.rot.y, f.jet.rot.z, f.jet.rot.w);

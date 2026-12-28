@@ -43,7 +43,7 @@ it('it flies a closed route high over the land, never jumping, and shuts its doo
   const m = mission.boss!, b = new Boss(d, vec(m.x, d.height, m.z), m.heading);
   b.unlocked = true;
   let least = Infinity, opened = 0;
-  const lap = (2 * (9500 + Math.PI * 2200)) / d.speed;
+  const route = d.route as Extract<typeof d.route, { kind: 'oval' }>, lap = (2 * (route.leg + Math.PI * route.radius)) / d.speed;
   const start = b.pos;
   for (let i = 0; i < lap * 120; i++) {
     const was = b.pos, way = b.path;
@@ -110,7 +110,7 @@ it('flying through and shooting both reactors wins, in every jet', () => {
       if (Math.abs(l.z) < 350) inside++;
       p.hp = 100; // this is about the tunnel, not the fighters
       c.aim = normalize(sub(b.place(vec(0, 0, l.z > t.stern + 350 ? t.stern : l.z - 350)), p.jet.pos));
-      c.throttle = p.jet.speed < 230 ? 0.6 : 0.4;
+      c.throttle = b.burning ? 1 : p.jet.speed < 230 ? 0.6 : 0.4; // the fire is behind you
       const foe = w.enemies().find((f) => f.kind === 'reactor' && b.local(f.jet.pos).z < l.z);
       p.target = foe ?? p.target;
       g.missile = p.lock >= 1 && p.target?.kind === 'reactor' && (wait -= STEP) <= 0;
@@ -180,3 +180,41 @@ it('other pilots go round the hull, not into it', () => {
   expect(near / 120).toBeGreaterThan(60);
   expect(hull).toBeLessThanOrEqual(2);
 }, 60000);
+
+it('a fire runs out through the tunnel once it is beaten: full power beats it, dawdling does not', () => {
+  const escape = (from: number, throttle: number): { deaths: number; hp: number } => {
+    const w = fresh(); reach(w, 1);
+    const b = w.boss!, p = w.player;
+    while (b.doors < 1) { w.jet.pos = add(b.pos, vec(0, 2500, 0)); w.step(still); }
+    p.jet = createJet(b.place(vec(0, 0, from)), Math.atan2(b.path.x, -b.path.z), 230); p.hp = 100;
+    for (const f of w.enemies()) if (f.kind === 'reactor') w.combat.destroy(f, p);
+    for (const f of w.enemies()) if (!f.mount) w.combat.destroy(f, null); // only the fire counts here
+    for (let i = 0; i < 120 * 7 && !w.deaths; i++) {
+      const c = neutralControls(), z = b.local(p.jet.pos).z;
+      c.aim = normalize(sub(b.place(vec(0, 0, z - 350)), p.jet.pos)); c.throttle = throttle; c.brake = throttle ? 0 : 1;
+      w.step(c);
+    }
+    if (!w.deaths) expect(b.fire).toBeNull(); // burnt out: you can fly through it again
+    return { deaths: w.deaths, hp: p.hp };
+  };
+  expect(escape(100, 1)).toEqual({ deaths: 0, hp: 100 });
+  expect(escape(100, 0).deaths).toBe(1);
+  expect(escape(1500, 0.5).deaths).toBe(0); // it never leaves by the stern
+});
+
+it('it falls in two halves that leave a wreck, and can be hit where it is drawn', () => {
+  const b = new Boss(d, vec(-10000, 1950, -9000), 0.5), nose = vec(110, 0, -500), tail = vec(125, 0, 500);
+  b.ignite(); drift(b, 5);
+  expect(b.hits(b.place(nose))).toBe(true);
+  const apart = length(sub(b.place(nose), b.place(tail)));
+  b.falling = true; drift(b, 6);
+  expect(b.broken).toBe(true);
+  expect(length(sub(b.place(nose), b.place(tail)))).toBeGreaterThan(apart);
+  // The middle drops first: each end is higher than the break.
+  const cut = b.place(vec(0, 0, d.breakAt! + 1)).y;
+  expect(b.place(nose).y).toBeGreaterThan(cut); expect(b.place(tail).y).toBeGreaterThan(cut);
+  expect(b.hits(b.place(nose))).toBe(true); expect(b.hits(b.place(tail))).toBe(true);
+  expect(b.hits(b.place(vec(0, 0, 200)))).toBe(false); // still hollow
+  drift(b, 20);
+  expect(b.gone).toBe(true);
+});

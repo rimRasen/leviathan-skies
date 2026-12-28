@@ -25,7 +25,7 @@ export class Sprites {
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: `attribute vec4 at, tint; attribute vec2 more;
         varying vec2 vUv; varying vec4 vTint; varying vec3 vOff, vSun; varying vec2 vMore;
-        uniform vec3 uAir[12];
+        uniform vec3 uAir[14];
         void main() {
           float c = cos(more.y), s = sin(more.y);
           vUv = mat2(c, s, -s, c) * position.xy; vTint = tint; vMore = more;

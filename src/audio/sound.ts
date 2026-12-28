@@ -8,6 +8,7 @@ export class Sound {
   private nextBeep = 0;
   private music: Music | null = null;
   private master!: GainNode;
+  private hull: { gain: GainNode; wind: GainNode } | null = null;
   private engine: { gain: GainNode; tone: BiquadFilterNode; whine: OscillatorNode; whineGain: GainNode } | null = null;
 
   start(): void {
@@ -31,6 +32,41 @@ export class Sound {
     src.connect(tone).connect(gain).connect(this.out); whine.connect(whineGain).connect(this.out);
     src.start(); whine.start();
     this.engine = { gain, tone, whine, whineGain };
+  }
+
+  /** A leviathan's engines: a slow beat you feel from kilometres off, and the roar of air when you are inside it. `distance`: metres to its hull, null for silence. */
+  setHull(distance: number | null, inside: boolean): void {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    if (!this.hull) {
+      if (distance === null) return;
+      const gain = c.createGain(), wind = c.createGain(), tone = c.createBiquadFilter(), src = c.createBufferSource(), beat = c.createGain(), sway = c.createOscillator(), depth = c.createGain();
+      gain.gain.value = wind.gain.value = 0; beat.gain.value = 0.7; sway.frequency.value = 1.7; depth.gain.value = 0.3;
+      for (const [hz, loud] of [[37, 0.5], [55.4, 0.3], [74.6, 0.16]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = hz; g.gain.value = loud; o.connect(g).connect(beat); o.start(); }
+      const low = c.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 240;
+      sway.connect(depth).connect(beat.gain); sway.start(); beat.connect(low).connect(gain).connect(this.out);
+      src.buffer = this.noise; src.loop = true; tone.type = 'bandpass'; tone.frequency.value = 420; tone.Q.value = 0.8; src.connect(tone).connect(wind).connect(this.out); src.start();
+      this.hull = { gain, wind };
+    }
+    this.hull.gain.gain.setTargetAtTime(distance === null ? 0 : 0.55 * Math.exp(-distance / 900), c.currentTime, 0.3);
+    this.hull.wind.gain.setTargetAtTime(distance !== null && inside ? 0.9 : 0, c.currentTime, 0.12);
+  }
+  /** The horn before the doors move: two notes up as they open, two down as they shut. */
+  horn(open: boolean, distance: number): void {
+    if (!this.ctx) return;
+    const loud = Math.max(0.03, 0.22 - distance / 25000);
+    (open ? [98, 147] : [147, 98]).forEach((hz, i) => setTimeout(() => { this.tone(hz, 1.3, loud); this.tone(hz * 1.01, 1.3, loud); }, i * 650));
+  }
+  /** Steel giving way. */
+  groan(distance: number): void {
+    if (!this.ctx) return;
+    const c = this.ctx, loud = Math.max(0.12, 0.7 - distance / 9000);
+    for (const [from, to, wait] of [[92, 31, 0], [140, 44, 0.5], [61, 25, 1.3]]) {
+      const o = c.createOscillator(), at = c.currentTime + wait; o.type = 'sawtooth';
+      o.frequency.setValueAtTime(from, at); o.frequency.exponentialRampToValueAtTime(to, at + 2.6);
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 260; f.Q.value = 3; o.connect(f).connect(this.fade(loud, 2.8 + wait)); o.start(at); o.stop(at + 2.8);
+    }
+    this.boom(distance); this.burst(160, 4, loud * 1.4);
   }
 
   setLevels(playing: boolean, heat: number, volume: number, music: number): void {

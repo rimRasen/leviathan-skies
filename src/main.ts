@@ -16,7 +16,8 @@ import { JetView, Streaks } from './render/jet';
 import { Backdrop, Trees } from './render/scenery';
 import { RingView } from './render/rings';
 import { Plumes } from './render/plume';
-import { loadModels, skyReflections } from './render/models';
+import { hasModel, loadModel, loadModels, skyReflections } from './render/models';
+import { leviathans } from './data/leviathans';
 import { Cockpit } from './render/cockpit';
 import { Rocks } from './render/rocks';
 import { Towns } from './render/towns';
@@ -130,6 +131,7 @@ function showMenu(): void {
   const heading = document.createElement('h3'); heading.textContent = 'Training';
   $('missions').insertBefore(heading, $('missions').children[missions.length + 1]);
   const m = choice(picked);
+  void fetchHull(m); // while you read the briefing
   if (screen === 'home') setSky(m?.sky ?? 'noon'); // a preview behind the menu
   $('brief-name').textContent = names[picked]; $('brief-sky').textContent = `${REGION_NAMES[m?.region ?? 'green']} · ${skyNames[m?.sky ?? 'noon']}`;
   $('brief-text').textContent = m?.briefing ?? 'Endless waves: fighters, ground bases and aces. Kills in quick succession multiply your points.';
@@ -151,11 +153,20 @@ function setPaused(on: boolean): void {
   if (on) saveSurvival();
   if (on) { if (screen !== 'result') screen = world.steps ? 'paused' : 'home'; showMenu(); }
 }
+/** Gets a mission's leviathan if its model wasn't loaded at the start. Without it the hull is drawn as plain boxes. */
+function fetchHull(m: World['mission']): Promise<void> | null {
+  const model = m?.boss && leviathans[m.boss.is].model;
+  return model && !hasModel(model) ? loadModel(model).catch(() => undefined) : null;
+}
+let hullReady = true;
 /** Missions start far apart. The flight waits behind a cover until the ground there is ready (frames so far, -1 = flying). */
 let arriving = -1, arrivedBy = 0;
 function start(m: World['mission']): void {
   saveSurvival();
   refit();
+  const wait = fetchHull(m), giveUp = new Promise<void>((r) => setTimeout(r, 20000));
+  hullReady = !wait;
+  if (wait) void Promise.race([wait, giveUp]).then(() => { hullReady = true; });
   world.begin(m);
   setSky(m?.sky ?? 'noon'); hud.reset();
   screen = 'paused'; paused = false; resultWait = 0; menu.hidden = true;
@@ -316,9 +327,12 @@ function listen(): void {
     passing.set(f.id, d);
   }
   const threat = world.combat.threats(world.player).length > 0;
+  const b = world.boss;
+  sound.setHull(!paused && b?.design.solid && !b.gone ? Math.max(0, awayFrom(b.pos) - 400) : null, world.inside);
   sound.setLevels(!paused, world.result ? 0 : threat ? 1 : near < 2500 ? 0.8 : near < 7000 ? 0.45 : 0.1, tuning.feel.volume, tuning.feel.music);
 }
 
+const awayFrom = (p: { x: number; y: number; z: number }): number => Math.hypot(p.x - world.jet.pos.x, p.y - world.jet.pos.y, p.z - world.jet.pos.z);
 function tick(): void {
   before = { pos: world.jet.pos, rot: world.jet.rot };
   world.step(input.controls, input.trigger);
@@ -327,8 +341,11 @@ function tick(): void {
     if (e.type === 'done') { resultWait = world.boss ? 30 : 5; // the flagship's fall ends it sooner
       sound.fanfare(); hud.onEvent(e, world); }
     else if (e.type === 'bombed' || e.type === 'bossGone') { if (e.type === 'bossGone') resultWait = Math.min(resultWait, 4); fight.onEvent(e); sound.boom(Math.hypot(e.pos.x - world.jet.pos.x, e.pos.z - world.jet.pos.z) / 3); chase.kick(0.5); }
+    else if (e.type === 'doors') { if (world.boss) sound.horn(e.open, awayFrom(world.boss.pos)); }
+    else if (e.type === 'ignited') { if (world.boss) sound.boom(awayFrom(world.boss.pos) / 3); chase.kick(0.8); }
+    else if (e.type === 'bossDown') { hud.onEvent(e, world); fight.onEvent(e); if (world.boss?.broken) { sound.groan(awayFrom(world.boss.pos)); chase.kick(1.2); } }
     else if (e.type === 'crashed') { boom.position.set(e.pos.x, e.pos.y, e.pos.z); boom.visible = true; }
-    else if (e.type === 'rival' || e.type === 'wave' || e.type === 'cleared' || e.type === 'stage' || e.type === 'bossDown' || e.type === 'radio') { if (e.type === 'radio') sound.radio(); hud.onEvent(e, world); }
+    else if (e.type === 'rival' || e.type === 'wave' || e.type === 'cleared' || e.type === 'stage' || e.type === 'radio') { if (e.type === 'radio') sound.radio(); hud.onEvent(e, world); }
     else if (e.type === 'ring') { sound.ring(); hud.onEvent(e, world); }
     else if (e.type === 'trick') { /* the wingman calls it out */ }
     else if (e.type !== 'spawned') {
@@ -384,7 +401,7 @@ function frame(now: number): void {
   streaks.update(eye, velocity, tuning.feel.streaks);
   terrain.update(eye, arriving >= 0 ? 40 : 3);
   if (arriving >= 0) {
-    if (++arriving > 3 && (terrain.pending === 0 || now > arrivedBy)) { arriving = -1; $('loading').hidden = true; }
+    if (++arriving > 3 && hullReady && (terrain.pending === 0 || now > arrivedBy)) { arriving = -1; $('loading').hidden = true; }
     else $('loading').style.setProperty('--done', `${Math.min(95, 100 - terrain.pending * 0.8)}%`);
   }
   trees.update(eye);

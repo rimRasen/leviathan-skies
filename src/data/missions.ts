@@ -143,15 +143,15 @@ export const missions: Mission[] = [
   },
   {
     // Keep new missions at the end: saved paint choices are positions in a list built from this one.
-    id: 'drover', name: '6. The Drover (first build)', sky: 'dawn', region: 'autumn', par: 300, boss: { is: 'drover', x: -10000, z: -9000, heading: 0.524 },
+    id: 'drover', name: '6. The Drover', sky: 'dawn', region: 'autumn', par: 300, boss: { is: 'drover', x: -10000, z: -9000, heading: 0.524 },
     briefing: 'The flagship was the smallest of them. DROVER is a carrier over a kilometre long, and it is launching fighters over Emberwood. Shut its bays, then break what keeps it flying: go in through the stern, or work from the outside.',
-    tip: 'The stern doors only open while it flies straight. Line up from far behind, slow down to about 250 m/s and stay in the middle. Vents on its back are the safer way.',
+    tip: 'The stern doors only open while it flies straight. Line up from far behind, slow down to about 250 m/s and stay in the middle. When the reactors go, fire follows you through the tunnel: go to full power. Vents on its back are the safer way.',
     advice: 'SWIFT or KESTREL. Bring 4x GROUND for the vents',
     start: { x: -13000, y: 1950, z: -3000, heading: 0.524 },
     stages: [
       { goal: 'Destroy the launch bays', radio: 'Look at the size of it! Four bays, two on each side. Shut them before it empties its hangars!', spawn: ['bay', 'bay', 'bay', 'bay', 'turret', 'turret', 'turret', 'turret'], need: ['bay'], launches: { kind: 'jackal', every: 40, most: 4, paid: 4 } },
       { goal: 'Destroy both reactors or all six vents', radio: 'Bays are shut! Two ways to finish it: fly in through the stern, or burn the vents on its back.', spawn: ['reactor', 'reactor', 'vent', 'vent', 'vent', 'vent', 'vent', 'vent'], either: [['reactor'], ['vent']], hull: 'open' },
-      { goal: "Bonus: catch the officer's jet", radio: "It's burning! Get clear of it! Someone important is running from the bow. Your choice!", spawn: ['courier'], hull: 'burning', seconds: 60 },
+      { goal: "Bonus: catch the officer's jet", radio: "It's burning! Get clear before it falls! Someone important is running from the bow. Your choice!", spawn: ['courier'], hull: 'burning', seconds: 60 },
     ],
   },
 ];
