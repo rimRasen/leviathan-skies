@@ -1,6 +1,6 @@
 """Builds the DROVER, a carrier 1,100 m long that you fly through, in Blender.   python art/drover.py [--shots folder]
 
-Its solid shape is in src/data/leviathans.ts: keep the two in step. What you see may stand out from that by a few metres at most.
+Its solid shape is in godot/data/Leviathans.cs: keep the two in step. What you see may stand out from that by a few metres at most.
 One tiling picture of plates covers everything, so it stays sharp 40 m from a wall. Colour, grime in the corners and the tunnel's
 lamplight are stored in the corners of the shapes. Made in two halves, 'front' and 'rear', which part at CUT when it falls.
 """
@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
 from world import PAL, W
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'models', 'drover.glb')
+OUT = home('drover.glb')
 CUT, TILE = -110, 48  # where its back breaks (z), and how many metres one picture covers
 HULL, DARK, PALE, RUST, AMBER, BLACK, STEEL = (.60, .66, .70), (.27, .31, .35), (.86, .87, .84), (.66, .22, .10), (.88, .58, .10), (.09, .10, .115), (.45, .47, .49)
 

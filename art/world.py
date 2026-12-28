@@ -4,7 +4,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
 from jets import missile as aam
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 # Colours by number; the number is baked onto the surface and looked up here.
 PAL = [(.33, .37, .25), (.42, .45, .47), (.10, .115, .115), (.72, .72, .67), (.52, .16, .09), (.42, .40, .35), (.50, .44, .30), (.14, .29, .43), (.33, .38, .43), (.17, .20, .23), (.03, .05, .07), (.60, .43, .08), (.36, .15, .09), (.66, .60, .49), (.20, .22, .25), (.40, .37, .32)]
 OLIVE, STEEL, DARK, WHITE, RUST, CONCRETE, SAND, BLUE, HULL, HULL2, GLASS, YELLOW, TILE, PLASTER, SLATE, STONE = range(16)
@@ -184,7 +183,7 @@ def paint(m, unit, seed, wear=1, lines=1):
 if __name__ == '__main__':
     args = sys.argv[1:]; shots = args[args.index('--shots') + 1] if '--shots' in args else None; names = [a for a in args if a in ('ground', 'flagship')] or ['ground', 'flagship']
     for name in names:
-        reset(); out = os.path.join(ROOT, 'public', 'models', name + '.glb')
+        reset(); out = home(name + '.glb')
         k = ground() if name == 'ground' else flagship(); ob = k.build(name, 34); unwrap(ob, .002)
         m = bake(ob, 2048, [('POSITION', 1), ('NORMAL', 1), ('EMIT', 1), ('AO', 48)], 12 if name == 'ground' else 30)
         c, orm, n = paint(m, 3 if name == 'ground' else 7, 4.2); a, o, n = picture('colour', c**(1 / 2.2)), picture('orm', orm, False), picture('normal', n, False)

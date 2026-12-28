@@ -1,5 +1,7 @@
 # Build-ready combat designs (2026-12-26)
 
+> Written for the browser version, which has been removed. Paths starting with `src/`, `tests/` or `public/` are in the [last commit with the browser version](https://github.com/rimRasen/leviathan-skies/tree/0352048).
+
 Line numbers are from the code as read on this date. **[READ]** page fetched, **[SUM]** search summary only, **[CODE]** read in our source, **[MEASURED]** from a throwaway script outside the project (not committed), **[J]** judgement or a starting guess to tune.
 
 ## 1. Enemies that chase you low

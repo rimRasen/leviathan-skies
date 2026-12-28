@@ -1,5 +1,7 @@
 # Research: combat and missions (2026-12-26)
 
+> Written for the browser version, which has been removed. Paths starting with `src/`, `tests/` or `public/` are in the [last commit with the browser version](https://github.com/rimRasen/leviathan-skies/tree/0352048).
+
 **[READ]** = I fetched the page (through a tool that condenses it, so exact wording is not checked). **[SUM]** = only a search-result summary. **[J]** = my own judgement.
 Sizes: small = hours, medium = a session or two, large = several sessions.
 Some sites refused fetching (TV Tropes, CGMagazine, Fandom) and were skipped.

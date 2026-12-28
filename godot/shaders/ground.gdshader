@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
-// The ground. Its colours are worked out per pixel from height, slope, gullies and what grows there. Brought over from the browser version's terrain.ts.
+// The ground. Its colours are worked out per pixel from height, slope, gullies and what grows there. Brought over from the old browser version.
 #include "air.gdshaderinc"
 #include "land_light.gdshaderinc"
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable; // red: value
@@ -115,7 +115,7 @@ void fragment() {
 	c *= 0.2 + 0.8 * (g1.b + g2.b);
 	vec2 lean2 = (g1.rg - 0.5) * 0.7 + (g2.rg - 0.5) * 0.7;
 	if (sand > 0.0) {
-		// The dunes themselves are real ground (src/sim/terrain.ts). Here: wind ripples close up, and paler crests.
+		// The dunes themselves are real ground (sim/Land.cs). Here: wind ripples close up, and paler crests.
 		float far1 = fwidth(at.x) + fwidth(at.z), loose = sand * (1.0 - smoothstep(0.7, 0.9, slope));
 		lean2 = mix(lean2, vec2(0.93, 0.37) * sin(dot(at.xz, vec2(0.93, 0.37)) / 1.4 + fine.r * 60.0) * 0.2 * (1.0 - smoothstep(0.25, 0.8, far1)) + lean2 * 0.25, loose * 0.8);
 		c *= 1.0 + loose * clamp(ridge * 0.2 + (0.5 - lean.a) * 1.2, -0.12, 0.25);

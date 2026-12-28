@@ -1,7 +1,7 @@
 namespace Leviathan.Sim;
 
 // Every handling and combat number in one place. Metres, seconds and degrees.
-// The same values as src/data/tuning.ts in the browser version; tests/ checks that both fly the same.
+// Taken over from the old browser version; tests/ checks that the jets still fly the way they did there.
 
 public sealed record FlightTuning
 {

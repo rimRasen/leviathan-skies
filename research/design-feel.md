@@ -1,5 +1,7 @@
 # Designs: feel, graphics, sound, controls (2026-12-26, research only)
 
+> Written for the browser version, which has been removed. Paths starting with `src/`, `tests/` or `public/` are in the [last commit with the browser version](https://github.com/rimRasen/leviathan-skies/tree/0352048).
+
 Line numbers are from the files as read on 2026-12-26. Numbers marked (guess) are starting points to tune by eye or ear. Nothing was built or run.
 
 **Already exists (correction to NEXT.md and to feel-and-tech.md):** air streaks (`Streaks`, `src/render/jet.ts` 196-224, setting `feel.streaks`), a ground shadow under every jet (`drawShadow`, `jet.ts` 162-177), wingtip vapour, a low-flight camera shake, a fly-by whoosh. Missing: cloud-entry burst, wind noise, water spray.

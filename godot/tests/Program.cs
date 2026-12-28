@@ -29,7 +29,7 @@ static class Check
     public static void Near(double a, double b, double within, string what) { if (!(Math.Abs(a - b) <= within)) throw new Failed($"{what}: {a} where {b} was expected"); }
 }
 
-/// <summary>The same numbers as the browser version, from golden.json (made by golden.ts).</summary>
+/// <summary>The same numbers as the browser version, from golden.json. That version is gone; it is in the history at commit 0352048.</summary>
 static class Parity
 {
     private static readonly JsonElement golden = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "golden.json"))).RootElement;

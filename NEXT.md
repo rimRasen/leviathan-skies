@@ -1,5 +1,7 @@
 # What to improve next
 
+> Written while playing the browser version, which has been removed. "Built" means built there; check the Godot game before relying on it. The plan for the whole game is a separate design document. Paths starting with `src/`, `tests/` or `public/` are in the [last commit with the browser version](https://github.com/rimRasen/leviathan-skies/tree/0352048).
+
 Written 2026-12-26 from two research reports: `research/combat-and-missions.md` and `research/feel-and-tech.md` (findings, links, where sources disagree). Nothing here had been built then; finished items say so. The order is my judgement: what the player has complained about first, then visible gain for the work.
 
 ## Do first
@@ -24,11 +26,6 @@ Designs for 6, 7, 8 and gamepad controls are in `research/design-feel.md`. Their
 
 ## Bigger, later
 - A one-life campaign run made from the existing stages, like Project Wingman's Conquest mode.
-- Smaller downloads: the hosted game is 20 MB, 17 MB of it models. It is on GitHub Pages now; itch.io is still possible and needs the player's go-ahead.
-
-## Decided against, for now
-- WebGPU: still experimental in Three.js, and our shaders would need rewriting.
-- The takram cloud package: built for a globe and other effects code; its clouds would not match the ones that hide you.
 
 ## Weak evidence: test instead of trusting
 - Little or nothing found on: jet enemy AI from developers, convoy and ship missions, kill cameras, how Ace Combat tunes shake or engine sound, real cost of volumetric clouds in a browser.

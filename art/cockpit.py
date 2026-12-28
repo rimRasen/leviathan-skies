@@ -1,5 +1,5 @@
 """Builds the inside of the cockpit in Blender.   python art/cockpit.py [--shots folder]
-The pilot's eyes are at 0,0,0, looking along -z. The three screens are left empty: the game draws on them (src/render/cockpit.ts)."""
+The pilot's eyes are at 0,0,0, looking along -z. The three screens are left empty: the game draws on them (old version: src/render/cockpit.ts)."""
 import sys, os, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from world import *
@@ -82,7 +82,7 @@ def cockpit():
 
 if __name__ == '__main__':
     shots = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else None
-    reset(); out = os.path.join(ROOT, 'public', 'models', 'cockpit.glb'); k = cockpit(); ob = k.build('cockpit', 34); unwrap(ob, .002)
+    reset(); out = home('cockpit.glb'); k = cockpit(); ob = k.build('cockpit', 34); unwrap(ob, .002)
     m = bake(ob, 2048, [('POSITION', 1), ('NORMAL', 1), ('EMIT', 1), ('AO', 48)], .35)
     c, orm, n = paint(m, .22, 2.1, .25, .12); a, o, n = picture('colour', c**(1 / 2.2)), picture('orm', orm, False), picture('normal', n, False)
     for mat in ob.data.materials:

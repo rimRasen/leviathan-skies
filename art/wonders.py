@@ -85,7 +85,7 @@ def wonders():
 if __name__ == '__main__':
     from scenery import gable
     shots = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else None
-    reset(); out = os.path.join(ROOT, 'public', 'models', 'wonders.glb'); k = wonders(); ob = k.build('wonders', 34)
+    reset(); out = home('wonders.glb'); k = wonders(); ob = k.build('wonders', 34)
     unwrap(ob, .001); m = bake(ob, 2048, [('POSITION', 1), ('NORMAL', 1), ('EMIT', 1), ('AO', 20)], 14)
     c, orm, n = paint(m, 3.2, 5.3, .5); a, o, n = picture('colour', c**(1 / 2.2)), picture('orm', orm, False), picture('normal', n, False)
     for mat in ob.data.materials:

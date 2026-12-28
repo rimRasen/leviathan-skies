@@ -1,9 +1,8 @@
-"""Builds every jet in Blender and saves public/models/jet-<name>.glb.   python art/jets.py [names] [--shots folder]"""
+"""Builds every jet in Blender and saves jet-<name>.glb.   python art/jets.py [names] [--shots folder]"""
 import sys, os, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 TWIN = dict(wing=[[.9, -3.6], [1.7, -1.9], [5.9, 2.9], [5.9, 4.1], [1.5, 4.9]], tail=[[1.4, 5], [3.7, 7], [3.7, 7.9], [1.5, 7.6]], engines=[1.15], size=1, fins=[1.5], lean=.38, fin=2.5, L=1, W=1, stores=[3, 4.4], intake='box', nose=2.2)
 D = dict(
   kestrel=TWIN,
@@ -214,5 +213,5 @@ if __name__ == '__main__':
             elif mat.name == 'glass': plain(mat, (.025, .035, .045), .06, .9)
             else: plain(mat, (1, .12, .08) if mat.name == 'lampL' else (.1, 1, .3), .4, 0, 3)
         split(k)
-        export(os.path.join(ROOT, 'public', 'models', f'jet-{name}.glb'), 72)
+        export(home(f'jet-{name}.glb'), 72)
         if shots: shot(os.path.join(shots, f'{name}.png')); shot(os.path.join(shots, f'{name}-back.png'), frm=(8, 6, 21))
