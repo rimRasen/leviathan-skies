@@ -15,18 +15,43 @@ const tries = [0, 12, -12, 25, -25, 45, -45, 70, -70].flatMap((turn) => [0, 8, 2
 
 export const heightOver = (p: Vec3): number => p.y - Math.max(0, terrainHeight(p.x, p.z));
 
+/** Where the path points after turning towards `aim` for one TICK. */
+function swing(path: Vec3, aim: Vec3, rate: number): Vec3 {
+  const angle = Math.acos(clamp(dot(path, aim), -1, 1));
+  return angle <= rate * TICK ? aim : normalize(lerpVec(path, aim, (rate * TICK) / angle));
+}
+
 /** Seconds until flying towards `aim` comes closer to the ground than `floor`; LOOK if it stays clear. `rate`: turn rate in rad/s. */
 function clearFor(jet: JetState, aim: Vec3, floor: number, rate: number): number {
   let path = jet.path, p = jet.pos;
   for (let t = TICK; t <= LOOK; t += TICK) {
-    if (t > BANK) {
-      const angle = Math.acos(clamp(dot(path, aim), -1, 1));
-      path = angle <= rate * TICK ? aim : normalize(lerpVec(path, aim, (rate * TICK) / angle));
-    }
+    if (t > BANK) path = swing(path, aim, rate);
     p = add(p, scale(path, jet.speed * TICK));
     if (p.y < floor || underground(p.x, p.y - floor, p.z)) return t;
   }
   return LOOK;
+}
+
+const PULL = 7, MARGIN = 40, LATER = 1.5; // seconds a pull-out is followed, metres it must clear, seconds of flying on that must stay possible
+/** Seconds until the ground when turning to `aim` now and to `up` after `wait`; PULL if it gets away. */
+function pullsOut(jet: JetState, aim: Vec3, wait: number, up: Vec3, rate: number): number {
+  let path = jet.path, p = jet.pos;
+  for (let t = TICK; t <= PULL; t += TICK) {
+    if (t <= wait) path = swing(path, aim, rate);
+    else if (t > wait + BANK) path = swing(path, up, rate);
+    p = add(p, scale(path, jet.speed * TICK));
+    if (p.y < MARGIN || underground(p.x, p.y - MARGIN, p.z)) return t;
+  }
+  return PULL;
+}
+/** For pilots who dive fast and turn badly. Null while there is still time to fly on towards `aim` and pull out later; else the way to pull out now. */
+export function pullOut(jet: JetState, aim: Vec3, rate: number): Vec3 | null {
+  const flat = Math.hypot(jet.path.x, jet.path.z) || 1, x = jet.path.x / flat, z = jet.path.z / flat;
+  const ways = [0, 1, -1].map((side) => normalize(vec(x - z * side, 1.3, z + x * side))); // straight up, or over either shoulder
+  if (ways.some((up) => pullsOut(jet, aim, LATER, up, rate) >= PULL)) return null;
+  let best = ways[0], longest = 0;
+  for (const up of ways) { const t = pullsOut(jet, aim, 0, up, rate); if (t > longest) { longest = t; best = up; } }
+  return best;
 }
 
 /** The direction nearest to `want` that keeps `floor` metres off the ground. Prefers to keep to `last`, so it doesn't dither between two ways. */
