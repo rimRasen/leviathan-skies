@@ -73,7 +73,18 @@ public partial class Main : Node3D
         while (world.Time < s.From) { Me.Fighter.Hp = 100; StepOnce(); }
         menu.Close(); hud.Visible = true; warm = 1; testFor = OS.GetEnvironment("SPEED") is { Length: > 0 } t ? t.ToFloat() : 10;
     }
-    private void Leave() { settings.Save(); GetTree().Quit(); }
+    private void Leave() { settings.Save(); Close(); GetTree().Quit(); }
+    /// <summary>
+    /// Makes sure the game really ends. Taking down the engine once hung for minutes on Windows, after everything was done and saved, for a reason
+    /// not found yet; a game like that would stay in the background and keep the launcher from replacing its files.
+    /// </summary>
+    private static void Close()
+    {
+        if (closing) return; closing = true;
+        new System.Threading.Thread(() => { System.Threading.Thread.Sleep(5000); Console.Error.WriteLine("Closing took too long: ended by force."); System.Diagnostics.Process.GetCurrentProcess().Kill(); }) { IsBackground = true }.Start();
+    }
+    private static bool closing;
+    public override void _ExitTree() => Close();
 
     private void Window() { var want = settings.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed; bool full = DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen; if (full != settings.Fullscreen) DisplayServer.WindowSetMode(want); }
     private void Apply()
