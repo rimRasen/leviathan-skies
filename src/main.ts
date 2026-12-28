@@ -167,7 +167,7 @@ function start(m: World['mission']): void {
   const wait = fetchHull(m), giveUp = new Promise<void>((r) => setTimeout(r, 20000));
   hullReady = !wait;
   if (wait) void Promise.race([wait, giveUp]).then(() => { hullReady = true; });
-  world.combat.stormSight = !!best.whiteout;
+  world.combat.stormSight = !!best.whiteout; world.combat.lowProfile = !!best.plough;
   world.begin(m);
   setSky(m?.sky ?? 'noon'); hud.reset();
   screen = 'paused'; paused = false; resultWait = 0; menu.hidden = true;
@@ -349,6 +349,7 @@ function tick(): void {
     else if (e.type === 'crashed') { boom.position.set(e.pos.x, e.pos.y, e.pos.z); boom.visible = true; }
     else if (e.type === 'rival' || e.type === 'wave' || e.type === 'cleared' || e.type === 'stage' || e.type === 'radio') { if (e.type === 'radio') sound.radio(); hud.onEvent(e, world); }
     else if (e.type === 'ring') { sound.ring(); hud.onEvent(e, world); }
+    else if (e.type === 'settle') { if (world.boss) sound.groan(awayFrom(world.boss.pos)); chase.kick(world.inside ? 0.7 : 0.2); }
     else if (e.type === 'charge' || e.type === 'pulse' || e.type === 'gather') {
       const far = world.boss ? awayFrom(world.boss.pos) : 9999;
       if (e.type === 'charge') sound.charge(stormRules.charge, far); else sound.thunder(Math.min(far, 5000));

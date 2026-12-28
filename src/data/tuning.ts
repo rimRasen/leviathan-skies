@@ -163,7 +163,7 @@ export type Kind = keyof typeof pilotTypes;
 export const cruise = { speed: 185, height: 105, gap: 650 };
 
 /** Targets on the ground. */
-export const groundTypes: Record<'sam' | 'flak' | 'depot' | 'station' | 'engine' | 'turret' | 'launcher' | 'core' | 'bay' | 'vent' | 'reactor' | 'seeder', { label: string; hp: number; points: number; fires?: 'missiles' | 'guns'; wide?: number /* metres added to how near a shot must pass */ }> = {
+export const groundTypes: Record<'sam' | 'flak' | 'depot' | 'station' | 'engine' | 'turret' | 'launcher' | 'core' | 'bay' | 'vent' | 'reactor' | 'seeder' | 'lifter', { label: string; hp: number; points: number; fires?: 'missiles' | 'guns'; wide?: number /* metres added to how near a shot must pass */ }> = {
   /** Fires missiles at whatever it can see. Fly low or behind a hill and it can't. */
   sam: { label: 'SAM', hp: 50, points: 300, fires: 'missiles' },
   /** Dangerous close up, harmless from far away. */
@@ -183,6 +183,8 @@ export const groundTypes: Record<'sam' | 'flak' | 'depot' | 'station' | 'engine'
   reactor: { label: 'REACTOR', hp: 50, points: 1600, wide: 14 },
   /** Makes a quarter of WHITEOUT's storm. */
   seeder: { label: 'STORM MAKER', hp: 100, points: 500, wide: 8 },
+  /** Holds PLOUGH up. Hangs under its belly. */
+  lifter: { label: 'LIFTER', hp: 150, points: 500, wide: 10 },
 };
 export type GroundKind = keyof typeof groundTypes;
 export type AnyKind = Kind | GroundKind;
@@ -211,6 +213,13 @@ export const stormRules = {
   haze: 0.3, // how white the storm looks from inside, compared with other cloud: you must see the hull in time
   grow: 8, // seconds a new storm takes to spread
   sight: 0.45, // the storm sight you win: cloud hinders your locks this much as before
+};
+
+/** PLOUGH: a fortress that crawls over the dunes. Its radar misses anything lower than `groundRules.samFloor`. */
+export const crawlRules = {
+  settle: 12, // metres it sinks for each lifter lost
+  sinkRate: 4, // metres a second, while it settles
+  lowProfile: 1.5, // the prize: every ground radar loses you this many times higher up
 };
 
 export const groupRules = {

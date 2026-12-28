@@ -14,7 +14,9 @@ export type Route =
   /** Two straight legs joined by half circles. */
   | { kind: 'oval'; leg: number; radius: number }
   /** Comes after the player, turning this many degrees a second, but stays within `radius` of its middle. */
-  | { kind: 'hunt'; turn: number; radius: number };
+  | { kind: 'hunt'; turn: number; radius: number }
+  /** A circle low over the land, with the belly `gap` metres above the highest ground beneath it. */
+  | { kind: 'crawl'; radius: number; gap: number };
 export interface Leviathan {
   name: string;
   speed: number;
@@ -106,5 +108,28 @@ const whiteout: Leviathan = {
   ],
   keepOut: [box(-150, 150, -130, 190, -420, 420), box(-520, 520, -100, 120, -180, 280)],
 };
-export const leviathans = { flagship, drover, whiteout };
+
+/**
+ * A fortress 860 m long and 560 m wide that crawls over the dunes on three ploughshares. Here y is 0 at its belly.
+ * Its guns stand on top and can't fire through the deck, and its radar can't see you near the sand, so the way in is low and the safe place is underneath.
+ * The skirts along its sides hide the lifters from anyone who isn't close and low; from bow and stern you can see right through.
+ */
+const plough: Leviathan = {
+  name: 'PLOUGH', speed: 45, height: 400, route: { kind: 'crawl', radius: 2200, gap: 200 }, solid: true, spread: { x: 230, z: 380 }, model: 'plough',
+  mounts: {
+    lifter: [vec(95, -14, -210), vec(-95, -14, -210), vec(95, -14, 0), vec(-95, -14, 0), vec(95, -14, 210), vec(-95, -14, 210)],
+    core: [vec(0, -18, 105)],
+    vent: [vec(110, 134, -80), vec(-110, 134, -80), vec(110, 134, 80), vec(-110, 134, 80)],
+    launcher: [vec(150, 136, -240), vec(-150, 136, -240), vec(150, 136, 270), vec(-150, 136, 270)],
+    turret: [vec(235, 91, -340), vec(-235, 91, -340), vec(235, 91, 0), vec(-235, 91, 0), vec(235, 91, 370), vec(-235, 91, 370)],
+  },
+  hull: [
+    box(-280, 280, 0, 85, -430, 430), box(-190, 190, 85, 130, -300, 330), box(-70, 70, 130, 235, 130, 300), // hull, upper deck, citadel
+    ...pair(262, 280, -35, 0, -380, 380), // skirts
+    box(-22, 22, -420, 0, -420, -330), ...pair(168, 212, -420, 0, -420, -330), // ploughshares, down into the sand
+    ...pair(178, 202, -420, 0, 290, 340), // tail legs
+  ],
+  keepOut: [box(-340, 340, -450, 290, -560, 540)],
+};
+export const leviathans = { flagship, drover, whiteout, plough };
 export type LeviathanName = keyof typeof leviathans;

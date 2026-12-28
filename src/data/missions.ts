@@ -167,6 +167,17 @@ export const missions: Mission[] = [
       { goal: 'Destroy the core', radio: 'Its storm is gone! The core is under its belly. Two LANCERS are covering it, so stay near the cloud it left!', spawn: ['core', 'lancer', 'lancer'], need: ['core'] },
     ],
   },
+  {
+    id: 'plough', name: '8. Plough', sky: 'sunset', region: 'desert', par: 260, boss: { is: 'plough', x: -19000, z: 3000, heading: 0.6 },
+    briefing: 'PLOUGH is a fortress as big as a town, crawling over the Red Waste on three ploughshares. Its deck is covered in guns, but they all point up and out. Nothing guards the gap between its belly and the sand.',
+    tip: 'Stay below 130 metres above the ground and its radar cannot see you, and its missiles lose you too. Come in from the bow or the stern, fly between the legs and hit the lifters over your head. It sinks with every one you break, so the gap gets lower.',
+    advice: 'KESTREL or HAMMER. Bring 4x GROUND', prize: 'LOW PROFILE: ground radar loses you below 195 metres instead of 130, in every mission',
+    start: { x: -13700, y: 420, z: 8200, heading: -0.9 },
+    stages: [
+      { goal: 'Destroy the six lifters', radio: "That's not a hill, it's moving! Stay low, get underneath, and shoot what holds it up!", spawn: ['lifter', 'lifter', 'lifter', 'lifter', 'lifter', 'lifter', 'launcher', 'launcher', 'launcher', 'launcher', 'turret', 'turret', 'turret', 'turret', 'turret', 'turret'], need: ['lifter'] },
+      { goal: 'Destroy the core or all four vents', radio: "It's nearly on the sand! Two ways to finish it: the core under its belly, or the vents on its deck, right among the guns!", spawn: ['core', 'vent', 'vent', 'vent', 'vent', 'jackal', 'jackal'], either: [['core'], ['vent']] },
+    ],
+  },
 ];
 
 const course = (goal: string, radio: string, rings: Ring[]): Stage[] => [{ goal, radio, spawn: [], need: [], route: { goal, rings } }];
