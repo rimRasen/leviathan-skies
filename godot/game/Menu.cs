@@ -9,6 +9,8 @@ namespace Leviathan.Game;
 public sealed partial class Menu : Control
 {
     public Action Fly = () => { }, Continue = () => { }, Quit = () => { }, Changed = () => { };
+    /// <summary>Back to where the last stage began.</summary>
+    public Action Retry = () => { }; public bool CanRetry;
     /// <summary>Another mission was chosen.</summary>
     public Action Picked = () => { };
     private readonly Settings settings; private readonly VBoxContainer page = new(); private readonly Label loading = new(); private readonly ColorRect cover = new() { Color = new("070d12") }, bar = new() { Color = Palette.All[0].Calm };
@@ -98,7 +100,8 @@ public sealed partial class Menu : Control
                 if (r.Rival) Add(Say("You shot down FROST. Nobody will believe this.", 18, p.Goal));
                 foreach (var (a, b) in new (string, string)[] { ("Your kills", $"{r.Kills}"), ("Points", $"{r.Points}"), ($"Time bonus ({(int)r.Time / 60}:{(int)r.Time % 60:00})", $"+{r.Bonus}"), ($"Times shot down: {r.Deaths}", $"-{r.Deaths * Mission.DeathCost}"), (Best ? "Total: a new best" : "Total", $"{r.Score:0}") }) { var l = Say(b, 22); l.HorizontalAlignment = HorizontalAlignment.Right; Add(Row(a, l)); }
                 int next = settings.Mission + 1; bool on = !r.Lost && next < Mission.All.Length; if (on) Add(Press($"Next: {Mission.All[next].Name}", () => { settings.Mission = next; settings.Save(); Last = null; Show(Page.Home); Picked(); }, true));
-                Add(Press("Fly it again", () => Fly(), !on), Press("Start screen", () => { Last = null; Show(Page.Home); }), Press("Quit", () => Quit()));
+                if (CanRetry) Add(Press("Back to the start of this stage", () => Retry(), true));
+                Add(Press("Fly it again", () => Fly(), !on && !CanRetry), Press("Start screen", () => { Last = null; Show(Page.Home); }), Press("Quit", () => Quit()));
                 break;
             case Page.Settings:
                 var s = settings; var names = Array.ConvertAll(Palette.All, c => c.Name);

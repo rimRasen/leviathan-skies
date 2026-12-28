@@ -126,7 +126,7 @@ public sealed record Mission
             new()
             {
                 Title = "Clear the road and get them home", Radio = "They've blocked the road ahead, and there are cars coming up behind! Don't let the trucks drive into it!",
-                Spawn = [Kind.Bolt, Kind.Jackal], Road = [new(Kind.Car, 8300, 4), new(Kind.Car, 8330, -4), new(Kind.Car, 8420), new(Kind.Flak, 8360, 45), new(Kind.Flak, 8450, -50), new(Kind.Car, -1500, 3, true), new(Kind.Car, -1570, -3, true), new(Kind.Car, -1640, 0, true)],
+                Spawn = [Kind.Bolt, Kind.Jackal], Road = [new(Kind.Car, 8300, 4), new(Kind.Car, 8330, -4), new(Kind.Car, 8420), new(Kind.Flak, 8360, 45), new(Kind.Flak, 8450, -50), new(Kind.Car, -1900, 3, true), new(Kind.Car, -1970, -3, true), new(Kind.Car, -2040, 0, true)],
                 Goal = new BringHome(Kind.Car, Kind.Flak),
             },
         ],

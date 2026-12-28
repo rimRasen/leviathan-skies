@@ -50,6 +50,7 @@ jobs:
     # Presses real keys through the start screen, a flight, pause and restart, on Windows. There is no graphics card, so it is drawn slowly and very small.
     needs: build
     runs-on: windows-latest
+    strategy: { matrix: { mission: [first-light, market-day, drover] } }
     timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@v6
@@ -57,7 +58,7 @@ jobs:
       - shell: bash
         env: { FAST: 1 }
         run: |
-          "./Leviathan Skies/LeviathanSkies.console.exe" --rendering-driver d3d12 --audio-driver Dummy --resolution 192x108 -- tryout 2>&1 | tee try.log || true
+          "./Leviathan Skies/LeviathanSkies.console.exe" --rendering-driver d3d12 --audio-driver Dummy --resolution 192x108 -- tryout mission=${{ matrix.mission }} 2>&1 | tee try.log || true
           grep 'tryout: all good' try.log
   publish:
     if: github.ref == 'refs/heads/main'

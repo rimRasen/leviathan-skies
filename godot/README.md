@@ -1,6 +1,6 @@
 # Leviathan Skies in Godot
 
-The game is moving from the browser to [Godot 4.8](https://godotengine.org) with C#. So far this is one mission, The Drover, to compare with the browser version.
+The game is moving from the browser to [Godot 4.8](https://godotengine.org) with C#. So far there are three missions: First Light (a dogfight), Market Day (an escort) and The Drover (a leviathan).
 
 **Play it on Windows:** download `LeviathanSkies-Windows.zip` from the [test build](https://github.com/rimRasen/leviathan-skies/releases/tag/godot-latest), unzip it and start `LeviathanSkies.exe`. Every change to `godot/` on main builds a new one.
 
@@ -18,10 +18,13 @@ The game is moving from the browser to [Godot 4.8](https://godotengine.org) with
 
 - Players are a list (`World.Seats`), for co-op flights of 2 to 4 friends. `World.Step` takes one set of orders for each.
 - A battle can be copied whole (`Snapshot.Copy`) and carries on exactly as the original would.
-- Missions are made of stages with goals that can be combined (`Destroy`, `AnyOf`, more to come). A leviathan is optional.
+- Missions are made of stages with goals that can be combined (`Destroy`, `Reach`, `BringHome`, `AnyOf`). A leviathan is optional, and so is a convoy.
+- Everyone in a battle has a side: players, enemies, or neither. An `Unknown` aircraft can belong to any of them until a player has seen it from near. Use `Combat.FoesOf` to ask whom somebody may aim at.
+- Trucks and cars drive on a `Road`, which is part of the map. `Convoy` holds the trucks and their orders.
+- To add a mission: write it in `data/Missions.cs` and put it in `Mission.All`. The start screen, the records and the checkpoints follow from that.
 - The scene is drawn round a movable origin (`Space`), so the map can grow.
 - Every control has a name (`Keys`), and the display's colours are in one place (`Palette`).
 
 ## Checking without a player
 
-Arguments after `--`: `photos=side,tunnel,chase@40,menu` saves pictures in the folder named by `OUT`; `tryout` presses real keys through the start screen, a flight, pause and restart. Without a graphics card, set `FAST=1`.
+Arguments after `--`: `photos=side,tunnel,chase@40,town,frost,menu` saves pictures in the folder named by `OUT`; `tryout` (with `mission=market-day` for another mission) presses real keys through the start screen, a flight, pause and restart. Without a graphics card, set `FAST=1`.

@@ -5,7 +5,7 @@ An arcade jet combat game that runs in the browser, made with [Three.js](https:/
 ![Chasing cruise missiles through the canyon, seen from the cockpit](docs/canyon.jpg)
 ![A training ring above the volcano at night](docs/volcano.jpg)
 
-**The game is moving to a real engine.** The Godot version is in [`godot/`](godot/README.md), with one mission so far. The browser version stays online.
+**The game is moving to a real engine.** The Godot version is in [`godot/`](godot/README.md), with three missions so far: a dogfight, an escort and the Drover. The browser version stays online.
 
 It is an unfinished hobby project in the spirit of the Ace Combat games. It is not affiliated with or endorsed by Bandai Namco, and uses none of their material.
 
