@@ -32,6 +32,8 @@ public sealed class Settings
     /// <summary>Size of the flight display's text and symbols.</summary>
     public float HudSize { get; set; } = 1;
     public int HudColours { get; set; }
+    /// <summary>A sky the player chose for every mission. None: each mission has its own.</summary>
+    public Sky? Sky { get; set; }
     public Quality Quality { get; set; } = Quality.High;
     /// <summary>The player chose the graphics level, so the game leaves it alone.</summary>
     public bool QualityPicked { get; set; }

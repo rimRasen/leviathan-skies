@@ -1,10 +1,17 @@
-// The air between you and things: shared by everything that is drawn, so all of it sits in the same haze.
+// The air between you and things: shared by everything that is drawn, so all of it sits in the same haze. The same is in air.glslinc for steps that run on their own.
 // `origin` is where the scene's zero lies in the world: the scene moves with you, so numbers stay small and exact.
 global uniform vec3 origin;
 global uniform vec3 sun_dir;
 global uniform vec3 haze_horizon;
 global uniform vec3 haze_glow;
 global uniform vec3 haze_how; // thickness, how narrow the glow round the sun is, its strength
+global uniform vec4 weather; // lamps (0 day, 1 night), rain
+global uniform vec4 flash; // lightning: where it comes from, how bright now
+// Clouds, worked out before anything see-through is drawn (game/CloudPass.cs).
+global uniform sampler2D cloud_front : filter_linear, repeat_disable; // alpha: what shows through
+global uniform sampler2D cloud_where : filter_linear, repeat_disable; // green: metres to the cloud
+// How much of something see-through is left behind the clouds.
+float past_cloud(vec2 screen, float away) { return mix(1.0, texture(cloud_front, screen).a, smoothstep(0.85, 1.15, away / max(texture(cloud_where, screen).g, 1.0))); }
 
 vec3 haze_colour(vec3 dir) {
 	float s = max(dot(dir, sun_dir), 0.0);

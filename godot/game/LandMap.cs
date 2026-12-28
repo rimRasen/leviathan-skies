@@ -15,20 +15,23 @@ public sealed class LandMap
     private static readonly int Tile = OS.GetEnvironment("FAST") == "1" ? 128 : 256;
     private const double Span = 82000;
     private readonly RenderingDevice rd = RenderingServer.GetRenderingDevice();
-    private readonly Rid drawShader, leanShader, shineShader, draw, lean, shine, work, height, light;
+    private readonly Rid drawShader, leanShader, shineShader, draw, lean, shine, work, height, light, sampler;
     /// <summary>Whole map: sun and open sky.</summary>
     public readonly Texture2Drd Light;
 
-    public LandMap(Look look)
+    public LandMap()
     {
         (drawShader, draw) = Load("land_height"); (leanShader, lean) = Load("land_lean"); (shineShader, shine) = Load("land_shine");
         work = Picture(Tile + Edge * 2, RenderingDevice.DataFormat.R32G32Sfloat); height = Picture(Whole, RenderingDevice.DataFormat.R32G32Sfloat); light = Picture(Whole, RenderingDevice.DataFormat.R8G8B8A8Unorm);
         Draw(height, Whole, -Span / 2, -Span / 2, Span, 4);
-        var sampler = rd.SamplerCreate(new RDSamplerState { MagFilter = RenderingDevice.SamplerFilter.Linear, MinFilter = RenderingDevice.SamplerFilter.Linear });
-        var heights = new RDUniform { UniformType = RenderingDevice.UniformType.SamplerWithTexture, Binding = 1 }; heights.AddId(sampler); heights.AddId(height);
-        var s = look.Sun;
-        Run(shine, shineShader, [Out(light), heights], Bytes(s.X, s.Y, s.Z, (float)Span), Whole);
+        sampler = rd.SamplerCreate(new RDSamplerState { MagFilter = RenderingDevice.SamplerFilter.Linear, MinFilter = RenderingDevice.SamplerFilter.Linear });
         Light = new Texture2Drd { TextureRdRid = light };
+    }
+    /// <summary>Works out again where mountains stand in the sun's way.</summary>
+    public void Relight(Vector3 sun)
+    {
+        var heights = new RDUniform { UniformType = RenderingDevice.UniformType.SamplerWithTexture, Binding = 1 }; heights.AddId(sampler); heights.AddId(height);
+        Run(shine, shineShader, [Out(light), heights], Bytes(sun.X, sun.Y, sun.Z, (float)Span), Whole);
     }
     private (Rid, Rid) Load(string name) { var shader = rd.ShaderCreateFromSpirV(GD.Load<RDShaderFile>($"res://shaders/{name}.glsl").GetSpirV()); return (shader, rd.ComputePipelineCreate(shader)); }
     private Rid Picture(int size, RenderingDevice.DataFormat format) => rd.TextureCreate(new RDTextureFormat

@@ -25,6 +25,15 @@ The game is moving from the browser to [Godot 4.8](https://godotengine.org) with
 - The scene is drawn round a movable origin (`Space`), so the map can grow.
 - Every control has a name (`Keys`), and the display's colours are in one place (`Palette`).
 
+## Light and air
+
+- `Look.cs` holds the six skies as plain numbers, and any two can be mixed (`Heavens.Turn` changes the sky during a mission). A mission names its own (`Sky` in `data/Missions.cs`); the player can choose another on the start screen.
+- `CloudPass.cs` draws clouds, haze, sunbeams and curtains of rain between the solid scene and everything see-through, in three steps: `cloud_march` at half size, `cloud_settle` blends with the frame before, `cloud_lay` puts them over the scene. The clouds are the balls in `sim/Clouds.cs`, because they decide what hides you.
+- Haze is written twice, in `air.gdshaderinc` and `air.glslinc`. Change both together.
+- See-through things multiply their strength by `past_cloud`, or they show through clouds in front of them.
+- F3 shows the speed. Settings > Speed test flies through five heavy scenes and saves `speed-test.txt` in the game's user folder. `-- speed` does the same and quits; `SPEED=2` measures each for 2 seconds.
+- Why it looks the way it does, and what other games do: [`research/graphics.md`](../research/graphics.md).
+
 ## Checking without a player
 
-Arguments after `--`: `photos=side,tunnel,chase@40,town,frost,menu` saves pictures in the folder named by `OUT`; `tryout` (with `mission=market-day` for another mission) presses real keys through the start screen, a flight, pause and restart. Without a graphics card, set `FAST=1`.
+Arguments after `--`: `photos=side,tunnel,chase@40,town+night,frost,menu,cloud,incloud,beams` saves pictures in the folder named by `OUT`; `tryout` (with `mission=market-day` for another mission) presses real keys through the start screen, a flight, pause and restart. Without a graphics card, set `FAST=1`.

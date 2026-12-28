@@ -6,6 +6,8 @@ namespace Leviathan.Sim;
 
 public sealed record Launches(Kind Kind, double Every, int Most, int Paid);
 public enum HullState { Whole, Open, Burning }
+/// <summary>Time of day and weather. Only for show so far: the rules don't ask.</summary>
+public enum Sky { Dawn, Noon, Sunset, Night, Storm, Overcast }
 
 /// <summary>What a stage asks for. Small pieces that combine, so that a leviathan is only one kind of mission. More kinds are added here as missions need them.</summary>
 public abstract record Goal
@@ -80,6 +82,7 @@ public sealed record Mission
     public required string Briefing { get; init; }
     public required string Tip { get; init; }
     public required Region Region { get; init; }
+    public Sky Sky { get; init; } = Sky.Noon;
     public required double Par { get; init; } // seconds: finish by then for the whole time bonus
     /// <summary>The leviathan in it, if there is one.</summary>
     public (Design Is, double X, double Z, double Heading)? Boss { get; init; }
@@ -98,7 +101,7 @@ public sealed record Mission
 
     public static readonly Mission FirstLight = new()
     {
-        Id = "first-light", Name = "First Light", Region = Region.Snow, Par = 150, Start = (new(9300, 1100, 9500), 0),
+        Id = "first-light", Name = "First Light", Region = Region.Snow, Sky = Sky.Dawn, Par = 150, Start = (new(9300, 1100, 9500), 0),
         Briefing = "Two trainee jets are testing our border in the White Reach. Send them home. Expect them to have friends.",
         Tip = "Turn to follow the arrow. When the diamond turns red, fire. Be quick with the trainees and someone better may come to see who you are.",
         Rival = new("FROST", Types.Frost, 45, "One more, white wings. That is FROST! He only comes for good pilots."),
@@ -111,7 +114,7 @@ public sealed record Mission
 
     public static readonly Mission MarketDay = new()
     {
-        Id = "market-day", Name = "Market Day", Region = Region.Green, Par = 380,
+        Id = "market-day", Name = "Market Day", Region = Region.Green, Sky = Sky.Noon, Par = 380,
         Briefing = "A town in the Heartland is leaving by road: ten trucks, ten kilometres, and the enemy knows. The drivers do what you tell them. Bring home as many as you can.",
         Tip = "Three orders for the trucks. RUN leaves cars behind. STOP makes falling bombs miss, because they are aimed ahead of moving trucks. HIDE sends them under the nearest trees, where nobody finds them.",
         Convoy = (Road.Market, 10),
@@ -134,7 +137,7 @@ public sealed record Mission
 
     public static readonly Mission Drover = new()
     {
-        Id = "drover", Name = "The Drover", Region = Region.Autumn, Par = 300, Boss = (Design.Drover, -10000, -9000, 0.524),
+        Id = "drover", Name = "The Drover", Region = Region.Autumn, Sky = Sky.Sunset, Par = 300, Boss = (Design.Drover, -10000, -9000, 0.524),
         Briefing = "DROVER is a carrier over a kilometre long, and it is launching fighters over Emberwood. Shut its bays, then break what keeps it flying: go in through the stern, or work from the outside.",
         Tip = "The stern doors only open while it flies straight. Line up from far behind, slow down to about 900 km/h and stay in the middle. When the reactors go, fire follows you through the tunnel: go to full power.",
         Stages =
