@@ -262,6 +262,8 @@ export class Hud {
       const range = Math.hypot(p.x - me.jet.pos.x, p.y - me.jet.pos.y, p.z - me.jet.pos.z);
       // Lost in its own storm: only the one you follow keeps its marker, unless you are close.
       if (f.mount && !mine && f.cover > 0.6 && range > 900 && world.boss?.design.storm && !world.combat.stormSight) continue;
+      // From under a crawler, what stands on its deck doesn't matter.
+      if (f.mount && !mine && f.mount.y > 0 && world.inside && world.boss?.design.route.kind === 'crawl') continue;
       const colour = mine && locked ? RED : GREEN;
       g.strokeStyle = colour;
       if (s.ahead && s.x > 30 && s.x < w - 30 && s.y > 30 && s.y < h - 30) {
@@ -355,6 +357,10 @@ export class Hud {
         const b = world.boss, hidden = me.cover > stormRules.hide, n = Math.ceil(b.pulseIn), soon = b.pulseIn < stormRules.charge + 2;
         if (b.lit > 0) this.text(`IT IS LIT UP: FIRE  ${Math.ceil(b.lit)} s`, 28, 48, 16, '#ffffff', 'left');
         else this.text(`PULSE IN ${n} s${hidden ? ': HIDDEN' : soon ? ': HIDE IN CLOUD' : ''}`, 28, 48, 16, hidden ? GREEN : soon ? RED : AMBER, 'left');
+      }
+      if (stage && world.boss?.design.route.kind === 'crawl' && !world.boss.falling) {
+        const p = me.jet.pos, high = Math.round(p.y - groundAt(p.x, p.z)), floor = Math.round(world.combat.radarFloor(me)), hidden = high < floor || world.inside;
+        this.text(world.inside ? `UNDER IT: ${high} m UP, ROOF ${Math.round(world.boss.pos.y - groundAt(p.x, p.z))} m` : `${high} m UP: ${hidden ? 'HIDDEN' : `GO BELOW ${floor}`}`, 28, stage.either ? 68 : 48, 16, hidden ? GREEN : RED, 'left');
       }
       if (stage?.seconds) this.text(`HULL FALLS IN ${Math.max(0, Math.ceil(stage.seconds - world.stageTime))} s: GET CLEAR`, 28, 48, 14, RED, 'left');
       if (ring) this.route(world, ring, toScreen);

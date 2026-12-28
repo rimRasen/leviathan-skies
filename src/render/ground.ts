@@ -18,7 +18,7 @@ export class GroundView {
       if (name !== kind) this.turret = node;
       body.add(node);
     }
-    if (!body.children.length) { const file = kind === 'seeder' ? 'whiteout' : 'drover'; body.add(hasModel(file) ? part(file, kind, own) : this.plain(kind, own)); }
+    if (!body.children.length) { const file = kind === 'seeder' ? 'whiteout' : kind === 'lifter' ? 'plough' : 'drover'; body.add(hasModel(file) ? part(file, kind, own) : this.plain(kind, own)); }
     if (left && kind === 'bay') body.rotation.y = Math.PI;
     if (below) body.scale.y = -1;
     this.group.add(body);
@@ -28,6 +28,7 @@ export class GroundView {
     if (kind === 'core') { this.fire = new THREE.Mesh(new THREE.SphereGeometry(8, 24, 16), new THREE.MeshBasicMaterial({ color: 0xff7a3a, fog: false })); this.fire.position.y = 4; }
     if (kind === 'reactor') this.fire = new THREE.Mesh(new THREE.SphereGeometry(11, 24, 16), new THREE.MeshBasicMaterial({ color: 0x66e0ff, fog: false }));
     if (kind === 'vent') { this.fire = new THREE.Mesh(new THREE.BoxGeometry(20, 2, 20), new THREE.MeshBasicMaterial({ color: 0xff7a3a, fog: false })); this.fire.position.y = 3; }
+    if (kind === 'lifter') { this.fire = new THREE.Mesh(new THREE.CylinderGeometry(24, 10, 34, 24, 1, true).translate(0, 22, 0), new THREE.MeshBasicMaterial({ color: 0x3f9cff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false })); if (below) this.fire.rotation.x = Math.PI; }
     if (kind === 'seeder') { this.fire = new THREE.Mesh(new THREE.SphereGeometry(5, 20, 12), new THREE.MeshBasicMaterial({ color: 0x9fefff, fog: false })); this.fire.position.y = 15; }
     if (this.fire) this.group.add(this.fire);
   }

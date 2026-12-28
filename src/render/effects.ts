@@ -11,7 +11,7 @@ import { SMOKE_BODY, Sprites } from './sprites';
 
 const PUFFS = 3000;
 const screen = (hex: number): THREE.Color => new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace); // sprites skip tone mapping
-const WHITE = screen(0xf2f4f5), DARK = screen(0x3c3a39), SMOKE = screen(0x8b8784), FIRE = screen(0xff8a2d), HOT = screen(0xffe9b0), GOLD = screen(0xffc83d);
+const WHITE = screen(0xf2f4f5), DARK = screen(0x3c3a39), SMOKE = screen(0x8b8784), FIRE = screen(0xff8a2d), HOT = screen(0xffe9b0), GOLD = screen(0xffc83d), SAND = screen(0xd9a077);
 interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; from: number; to: number; a: THREE.Color; b: THREE.Color; turn: number; strength: number }
 const fiery = (c: THREE.Color): boolean => c === FIRE || c === HOT || c === GOLD;
 
@@ -106,7 +106,7 @@ export class CombatView {
       }
       return;
     }
-    if (e.type === 'doors' || e.type === 'ignited') return;
+    if (e.type === 'doors' || e.type === 'ignited' || e.type === 'settle') return;
     if (e.type === 'bombed' || e.type === 'bossGone') {
       const big = e.type === 'bossGone';
       for (let i = 0; i < (big ? 14 : 4); i++) {
@@ -153,7 +153,7 @@ export class CombatView {
 
   /** Builds models and shaders before play, so the first wave doesn't make the picture stutter. */
   prepare(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
-    const bases = (['sam', 'flak', 'depot', 'station', 'engine', 'turret', 'launcher', 'core', 'bay', 'vent', 'reactor', 'seeder'] as const).map((k) => new GroundView(k));
+    const bases = (['sam', 'flak', 'depot', 'station', 'engine', 'turret', 'launcher', 'core', 'bay', 'vent', 'reactor', 'seeder', 'lifter'] as const).map((k) => new GroundView(k));
     this.group.add(...bases.map((b) => b.group));
     for (const kind of ['kite', 'kite', 'jackal', 'jackal', 'bolt', 'bolt', 'ace', 'wingman', 'ox', 'ox', 'ox', 'lancer', 'dart', 'dart', 'dart'] as const) {
       const jet: Shown = { view: new JetView(PAINT[kind], kind), kind, last: new THREE.Vector3(), flash: 0 };
@@ -180,6 +180,22 @@ export class CombatView {
       const at = b.gone ? out(b.design.breakAt! + s * Math.random() * 380, 98, r(100)) : out(b.design.breakAt! + s * 6, r(80), r(120)); // off the torn edges, then all along the wreck's back
       this.puffs.add(at, { x: b.gone ? 8 : v.x * 0.3, y: b.gone ? 30 : 20, z: b.gone ? 5 : v.z * 0.3 }, b.gone ? 11 : 5, 16, b.gone ? 90 : 60, FIRE, DARK);
     }
+  }
+
+  /** PLOUGH's wake: sand thrown up by its blades, dust under its lifters, smoke from its funnels. */
+  private sand(b: NonNullable<World['boss']>, fighters: World['combat']['fighters'], eye: THREE.Vector3): void {
+    if (b.design.route.kind !== 'crawl') return;
+    const r = (n: number): number => (Math.random() - 0.5) * 2 * n, moving = b.gone ? 0 : 1 - Math.min(1, b.fallTime / 8);
+    const spray = (x: number, z: number, up: number, life: number, size: number, big: number): void => {
+      const p = b.place({ x, y: 0, z });
+      p.y = groundAt(p.x, p.z) + 4;
+      if (Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) > size * 2) this.puffs.add(p, { x: r(9), y: up, z: r(9) }, life, size, big, SAND, SAND, 0.85); // never a wall right in front of you
+    };
+    if (Math.random() < moving) { const blade = [-190, 0, 190][Math.floor(Math.random() * 3)], s = Math.random() < 0.5 ? -1 : 1; spray(blade + s * (24 + Math.random() * 22), -350 + r(45), 14 + Math.random() * 12, 4 + Math.random() * 3, 16, 58); }
+    if (Math.random() < moving * 0.35) spray((Math.random() < 0.5 ? -1 : 1) * 190 + r(14), 345, 9, 6, 14, 60);
+    if (Math.random() < 0.25) { const all = fighters.filter((f) => f.kind === 'lifter' && f.alive), f = all[Math.floor(Math.random() * all.length)]; if (f?.mount) spray(f.mount.x + r(40), f.mount.z + r(40), 5, 2.5, 8, 26); }
+    if (Math.random() < 0.3) { const p = b.place({ x: Math.random() < 0.5 ? 32 : -32, y: 246, z: Math.random() < 0.5 ? 238 : 262 }); this.puffs.add(p, { x: 9, y: 16, z: 6 }, 7, 8, 38, DARK, SMOKE); }
+    if (b.falling && Math.random() < 0.5) { const a = Math.random() < 0.5; spray(a ? r(290) : (Math.random() < 0.5 ? -290 : 290), a ? (Math.random() < 0.5 ? -440 : 440) : r(430), 16, 6, 20, 75); }
   }
 
   private glow(jet: Shown, amount: number): void {
@@ -222,12 +238,12 @@ export class CombatView {
     }
     this.boss.update(world.boss, alpha);
     this.back = world.boss?.design.breakAt ?? 0;
-    if (world.boss && smoke) this.hullFire(world.boss);
+    if (world.boss && smoke) { this.hullFire(world.boss); this.sand(world.boss, world.combat.fighters, eye); }
     if (world.boss && (world.boss.falling || world.boss.burning) && !world.boss.gone && (this.blastWait -= dt) < 0) {
       // Coming apart on the way down.
       this.blastWait = 0.18;
       const { spread } = world.boss.design, solid = world.boss.design.solid;
-      const at = new THREE.Vector3((Math.random() - 0.5) * 2 * spread.x, world.boss.design.tunnel ? 100 : solid ? 25 : 4, (Math.random() - (solid ? 0.5 : 0.3)) * 2 * spread.z).applyQuaternion(this.boss.group.quaternion).add(this.boss.group.position), v = world.boss.path;
+      const at = new THREE.Vector3((Math.random() - 0.5) * 2 * spread.x, world.boss.design.tunnel ? 100 : world.boss.design.route.kind === 'crawl' ? 90 : solid ? 25 : 4, (Math.random() - (solid ? 0.5 : 0.3)) * 2 * spread.z).applyQuaternion(this.boss.group.quaternion).add(this.boss.group.position), v = world.boss.path;
       this.explode(at, 2 + Math.random() * 2.5, { x: v.x * 80, y: -20, z: v.z * 80 });
       this.puffs.add(at, { x: v.x * 40, y: 10, z: v.z * 40 }, 6, 14, 60, FIRE, DARK);
     }

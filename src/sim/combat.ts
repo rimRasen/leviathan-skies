@@ -1,4 +1,4 @@
-import { arms, cruise, type Arm, groundRules, groundTypes, groupRules, levels, sniper, type Level, type GroundKind, isGround, pilotTypes, shotRules, targetInfo, type AnyKind, type AssistTuning, type FlightTuning, type PilotType, type WeaponTuning, stormRules } from '../data/tuning';
+import { arms, cruise, type Arm, groundRules, groundTypes, groupRules, levels, sniper, type Level, type GroundKind, isGround, pilotTypes, shotRules, targetInfo, type AnyKind, type AssistTuning, type FlightTuning, type PilotType, type WeaponTuning, crawlRules, stormRules } from '../data/tuning';
 import type { Boss } from './boss';
 import { cloudAt } from './clouds';
 import { decide, newMind, type Mind } from './ai';
@@ -85,6 +85,12 @@ export class Combat {
   goal: Vec3 | null = null; // where bombers are heading
   /** The leviathan in this mission: its hull can stop shots and locks, and jets steer round it. */
   hull: Boss | null = null;
+  /** Won from PLOUGH: ground radar loses the player higher up. */
+  lowProfile = false;
+  /** Metres above the ground below which missile sites can't see this fighter. */
+  radarFloor(f: Fighter): number { return groundRules.samFloor * (this.lowProfile && f === this.player ? crawlRules.lowProfile : 1); }
+  /** Is this fighter high enough for a missile site's radar? */
+  private seesLow(f: Fighter): boolean { return f.jet.pos.y - Math.max(0, terrainHeight(f.jet.pos.x, f.jet.pos.z)) > this.radarFloor(f); }
   /** Won from WHITEOUT: cloud hinders the player's locks less. */
   stormSight = false;
   private seed = 12345;
@@ -193,7 +199,7 @@ export class Combat {
     // On the flagship, its own hull is in the way: top guns can't see below it, the belly gun can't see above. A solid hull does this by itself, in `sees`.
     const clear = (o: Fighter): boolean => !f.mount || !!this.hull?.design.solid || (f.mount.y > 0 ? o.jet.pos.y > f.jet.pos.y - 45 : o.jet.pos.y < f.jet.pos.y + 45);
     const seen = this.foesOf(f).filter((o) => gap(o) < range && clear(o) && o.cover < 0.6 && this.sees(f, o)
-      && (fires === 'guns' || f.mount || o.jet.pos.y - terrainHeight(o.jet.pos.x, o.jet.pos.z) > r.samFloor)).sort((a, b) => gap(a) - gap(b));
+      && (fires === 'guns' || (f.mount && this.hull?.design.route.kind !== 'crawl') || this.seesLow(o))).sort((a, b) => gap(a) - gap(b));
     const t = seen.includes(f.target!) ? f.target : seen[0] ?? null;
     if (t !== f.target) { f.target = t; f.lock = 0; }
     if (!t) return;
@@ -346,7 +352,9 @@ export class Combat {
       const t = m.target;
       if (t && !m.decoyed) {
         const R = sub(t.jet.pos, m.pos), range = length(R);
-        if (t.cover > 0.6) m.blind += dt;
+        // A crawler's radar guides its missiles, and loses you near the sand.
+        const low = !!m.owner.mount && this.hull?.design.route.kind === 'crawl' && !this.seesLow(t);
+        if (t.cover > 0.6 || low) m.blind += dt;
         if (t.flareTime > 0 && range < w.flareRange) m.decoyed = m.fooled = true;
         else if (m.blind > w.cloudBlind) m.decoyed = true;
         else if (!t.alive || dot(R, m.dir) < 0.35 * range) m.decoyed = m.age > 0.6; // lost sight of it

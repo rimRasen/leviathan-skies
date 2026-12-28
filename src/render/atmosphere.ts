@@ -128,14 +128,16 @@ export const CLOUD_SHADOW = /* glsl */ `
   // The shadow of a leviathan 1,100 m long with wings 840 m across. A low sun would throw it too far off to be noticed, so it falls more steeply than the light does.
   float hullShadow(vec3 w) {
     if (HULL_SHADE < 0.01 || w.y > HULL_AT.y) return 0.0;
-    float high = max(SUN.y, 0.5), t = (HULL_AT.y - w.y) / high;
+    bool low = HULL_SHADE > 1.5; // PLOUGH, 560 x 860 m: so near the ground that its shadow lies right under it
+    float high = low ? 2.5 : max(SUN.y, 0.5), t = (HULL_AT.y - w.y) / high;
     vec2 p = w.xz + SUN.xz * t - HULL_AT.xz;
     if (dot(p, p) > 1.7e6) return 0.0;
     vec2 q = abs(vec2(dot(p, vec2(HULL_WAY.y, HULL_WAY.x)), dot(p, vec2(-HULL_WAY.x, HULL_WAY.y))));
     vec2 tall = min(abs(vec2(dot(SUN.xz, vec2(HULL_WAY.y, HULL_WAY.x)), dot(SUN.xz, vec2(-HULL_WAY.x, HULL_WAY.y)))) * 30.0 / high, vec2(300.0));
-    vec2 a = q - vec2(130.0, 550.0) - tall, b = q - vec2(420.0, 100.0);
+    if (low) tall = vec2(0.0);
+    vec2 a = q - (low ? vec2(275.0, 425.0) : vec2(130.0, 550.0)) - tall, b = q - (low ? vec2(0.0) : vec2(420.0, 100.0));
     float soft = 10.0 + t * 0.008, near = min(length(max(a, 0.0)) + min(max(a.x, a.y), 0.0), length(max(b, 0.0)) + min(max(b.x, b.y), 0.0));
-    return (1.0 - smoothstep(-soft, soft, near)) * HULL_SHADE;
+    return (1.0 - smoothstep(-soft, soft, near)) * min(HULL_SHADE, 1.0) * (low ? 1.3 : 1.0);
   }
   float cloudShadow(vec3 w) {
     vec2 at = w.xz + SUN.xz / max(SUN.y, 0.3) * max(0.0, 2000.0 - w.y); // up the sunbeam to the clouds

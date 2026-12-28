@@ -5,7 +5,7 @@ import type { Boss } from '../sim/boss';
 import { air } from './atmosphere';
 import { hasModel, part } from './models';
 
-/** A leviathan's hull, made in Blender (art/world.py, art/drover.py, art/whiteout.py). While its model isn't there it is drawn as the boxes you can fly into. Guns, engines and other parts are drawn as separate targets. */
+/** A leviathan's hull, made in Blender (art/world.py, art/drover.py, art/whiteout.py, art/plough.py). While its model isn't there it is drawn as the boxes you can fly into. Guns, engines and other parts are drawn as separate targets. */
 export class BossView {
   readonly group = new THREE.Group();
   private design: Leviathan | null = null;
@@ -21,12 +21,13 @@ export class BossView {
 
   update(boss: Boss | null, alpha: number): void {
     // One that broke in two leaves its wreck on the land.
-    this.group.visible = !!boss && (!boss.gone || boss.broken);
+    this.group.visible = !!boss && (!boss.gone || boss.broken || boss.design.route.kind === 'crawl');
     air[41] = 0;
     if (!boss) return;
     if (boss.design !== this.design || this.drawn !== (!!boss.design.model && hasModel(boss.design.model))) this.build(boss.design);
     this.group.position.set(boss.prev.x, boss.prev.y, boss.prev.z).lerp(new THREE.Vector3(boss.pos.x, boss.pos.y, boss.pos.z), alpha);
     this.group.quaternion.set(boss.rot.x, boss.rot.y, boss.rot.z, boss.rot.w);
+    if (boss.design.route.kind === 'crawl') { const p = this.group.position; air.set([p.x, p.y, p.z, boss.path.x, -boss.path.z, 2], 36); }
     if (boss.design.breakAt !== undefined) {
       const p = this.group.position;
       air.set([p.x, p.y, p.z, boss.path.x, -boss.path.z, boss.gone ? 0 : 1], 36); // its shadow, see atmosphere.ts

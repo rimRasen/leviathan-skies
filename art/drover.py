@@ -206,7 +206,7 @@ def tile(n=1024):
     gy, gx = (np.roll(height, -1, 0) - np.roll(height, 1, 0)), (np.roll(height, -1, 1) - np.roll(height, 1, 1)); nrm = np.stack([-gx * 1.1, -gy * 1.1, np.ones_like(gx)], -1); nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
     return c, np.stack([np.ones_like(tone), np.clip(.52 + (grime - .5) * .5 + rust * .3, .2, 1), np.clip(.3 - rust * .3, 0, 1)], -1), nrm * .5 + .5
 
-def finish(ob, reach=38):
+def finish(ob, reach=38, limit=26):
     """Marks the tunnel's skin, cuts long faces, lays the picture on by the metre, and stores colour, corners' shade and lamplight."""
     me = ob.data; names = [m.name for m in me.materials]; inner = names.index('inner') if 'inner' in names else -1; lamp = [i for i, n in enumerate(names) if n.startswith('lamp')]; hull = names.index('hull')
     bm = bmesh.new(); bm.from_mesh(me); part = bm.faces.layers.int['part']; tone = bm.loops.layers.float_color['tone']
@@ -216,7 +216,7 @@ def finish(ob, reach=38):
         if inside and inner >= 0:
             f.material_index = inner
             for l in f.loops: l[tone] = (*STEEL, 1)
-    bm.normal_update(); limit = 26
+    bm.normal_update()
     for _ in range(5):
         long = [e for e in bm.edges if e.calc_length() > limit and any(f.material_index not in lamp for f in e.link_faces)]
         if not long: break

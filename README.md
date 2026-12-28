@@ -241,3 +241,15 @@ Mission 7: a manta-shaped hunter, 900 m across, that hides in a storm it makes i
 - **LANCERs** now pull out of long dives, like BOLTs; before, they often flew into the ground when the player was far below them.
 - **Model:** `art/whiteout.py`, 2.7 MB, using the tools in `art/drover.py`. Lines called `lamp-pulse` brighten with the pulse.
 - `tests/whiteout.test.ts` checks cover, the pulse, the banks, the second storm, its route and storm sight.
+
+## PLOUGH (2026-12-28)
+
+Mission 8: a fortress 860 m long that crawls over the Red Waste on three ploughshares. The fight happens in the gap between its belly and the sand.
+
+- **Crawling:** the `crawl` route is a circle. `Boss.survey` measures the highest ground under the hull for each step round it when the mission begins, so the belly rises and sinks slowly and the gap is never much under 125 m.
+- **Lifters:** six hang under its belly, behind the skirts. Each one lost lowers it 12 m (`crawlRules` in `src/data/tuning.ts`). After that, either the core under its belly or the four vents on its deck finish it.
+- **Staying low:** its launchers obey the same radar floor as missile sites (130 m), and missiles already in the air lose you below it. The line under the goal says how high you are, and how high the roof is when you're underneath.
+- **LOW PROFILE:** the prize for winning, read from the saved best. Ground radar loses you below 195 m in every mission.
+- **The end:** it settles on the sand and stays there until the next flight.
+- **Model:** `art/plough.py`, 3.5 MB, using the tools in `art/drover.py`.
+- `tests/plough.test.ts` checks the gap, the sinking, what hides the lifters, the radar floor, both ways to win and the prize.

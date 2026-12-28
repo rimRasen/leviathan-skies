@@ -18,7 +18,7 @@ const FIRE_DAMAGE = 90;
 
 /** Who is on the radio: your wingman, or the controller who speaks when the wingman is out. */
 export type Speaker = 'ROOK' | 'COMMAND';
-export type GameEvent = { type: 'crashed'; pos: Vec3 } | { type: 'spawned' } | { type: 'rival'; name: string } | { type: 'wave'; number: number; kinds: AnyKind[] } | { type: 'cleared' } | { type: 'stage'; goal: string } | { type: 'ring'; done: number; of: number } | { type: 'bombed'; pos: Vec3 } | { type: 'bossDown' } | { type: 'doors'; open: boolean } | { type: 'ignited' } | { type: 'charge' } | { type: 'pulse'; hidden: boolean } | { type: 'gather' } | { type: 'bossGone'; pos: Vec3 } | { type: 'done' } | { type: 'radio'; who: Speaker; text: string } | CombatEvent;
+export type GameEvent = { type: 'crashed'; pos: Vec3 } | { type: 'spawned' } | { type: 'rival'; name: string } | { type: 'wave'; number: number; kinds: AnyKind[] } | { type: 'cleared' } | { type: 'stage'; goal: string } | { type: 'ring'; done: number; of: number } | { type: 'bombed'; pos: Vec3 } | { type: 'bossDown' } | { type: 'doors'; open: boolean } | { type: 'ignited' } | { type: 'charge' } | { type: 'pulse'; hidden: boolean } | { type: 'gather' } | { type: 'settle' } | { type: 'bossGone'; pos: Vec3 } | { type: 'done' } | { type: 'radio'; who: Speaker; text: string } | CombatEvent;
 
 export interface Result { rank: Rank; score: number; points: number; bonus: number; deaths: number; time: number; kills: number; /** The named ace, if he was shot down. */ rival: string | null }
 
@@ -161,6 +161,11 @@ export class World {
       const out = normalize(vec(pos.x - this.site.x, 0, pos.z - this.site.z));
       pos = add(this.site, scale(out, 6500));
       heading = Math.atan2(-out.x, out.z);
+    }
+    if (this.boss?.design.route.kind === 'crawl') {
+      // Low already, or it would see you at once.
+      const on = [0, 200, 400, 600].map((d) => terrainHeight(pos.x + Math.sin(heading) * d, pos.z - Math.cos(heading) * d));
+      return createJet(vec(pos.x, Math.max(0, ...on) + 90, pos.z), heading, this.flight.cruiseSpeed);
     }
     pos.y = Math.max(pos.y, terrainHeight(pos.x, pos.z) + 500);
     return createJet(pos, heading, this.flight.cruiseSpeed);
@@ -404,6 +409,15 @@ export class World {
     if (this.inside && !was && !this.boss!.burning) once('in', "You're inside! Stay in the middle, reactors are in the walls!");
     if (was && !this.inside && d.z <= t.bow) { if (this.boss!.burning) once('escape', "You're out! I thought we'd lost you!"); else once('through', 'Out of the bow! You flew right through it!'); }
   }
+  /** The flight between PLOUGH and the sand. */
+  private underTalk(): void {
+    const b = this.boss;
+    if (b?.design.route.kind !== 'crawl') return;
+    const was = this.inside, once = (key: string, text: string): void => { if (!this.said.has(key)) { this.said.add(key); this.radio(text, true); } };
+    this.inside = b.under(this.jet.pos);
+    if (this.inside && !was && !b.falling) once('under', "You're under it! Its big guns can't reach you there. Watch the legs!");
+    if (!this.inside && !b.falling && this.combat.threats(this.player).some((m) => m.owner.kind === 'launcher')) once('seen', `It sees you! Get below ${Math.round(this.combat.radarFloor(this.player))} metres and the missile will lose you!`);
+  }
   private fail(why: string): void {
     this.failed = why; this.crashed = 3; this.deaths++;
     this.events.push({ type: 'crashed', pos: vec(this.jet.pos.x, -9999, this.jet.pos.z) });
@@ -513,11 +527,14 @@ export class World {
         this.score += (e.on.worth ?? targetInfo(e.on.kind!).points) * this.chain;
       }
       if (e.on.kind === 'seeder' && e.on.mount) this.boss?.shed(this.boss.design.mounts.seeder!.findIndex((m) => m.x === e.on.mount!.x && m.z === e.on.mount!.z));
+      if (e.on.kind === 'lifter' && this.boss) { this.boss.lost++; this.events.push({ type: 'settle' }); }
       const left = this.enemies().filter((f) => f.kind === e.on.kind).length;
       if (e.by && e.on.kind === 'reactor' && left === 1) this.radio('One reactor down! One more in the other wall!', true);
       else if (e.by && e.on.kind === 'bay' && left === 2) this.radio('Two bays shut, two to go!', true);
       else if (e.by && e.on.kind === 'seeder' && left === 3) this.radio('Part of its storm is staying behind. We can hide in that!', true);
       else if (e.by && e.on.kind === 'seeder' && left === 1) this.radio('One storm maker left!', true);
+      else if (e.by && e.on.kind === 'lifter' && left === 5) this.radio("It's sinking! The gap gets lower with every lifter!", true);
+      else if (e.by && e.on.kind === 'lifter' && left === 1) this.radio('One lifter left! Mind your head!', true);
       else if (e.by && e.on.kind === 'vent' && left === 3) this.radio('Half the vents are gone. Keep at it!', true);
       else if (e.by === wingman && wingman) this.rook('Splash one!', true);
       else if (e.by === player) this.radio('Good kill.');
@@ -558,7 +575,7 @@ export class World {
       this.report(e);
     }
     if (this.boss?.inFire(jet.pos)) { p.hp -= FIRE_DAMAGE * STEP; if (p.hp <= 0) p.alive = false; }
-    this.tunnelTalk();
+    this.tunnelTalk(); this.underTalk();
     this.quiet = Math.max(0, this.quiet - STEP);
     if (this.radioLater && (this.radioLater.wait -= STEP) <= 0) { this.radio(this.radioLater.text, true); this.radioLater = null; }
     const w = this.combat.weapons;

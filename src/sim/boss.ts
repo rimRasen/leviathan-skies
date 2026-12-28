@@ -1,5 +1,5 @@
 import type { Box, Leviathan } from '../data/leviathans';
-import { stormRules, type GroundKind } from '../data/tuning';
+import { crawlRules, stormRules, type GroundKind } from '../data/tuning';
 import { thickness, type Lobe } from './clouds';
 import type { Fighter } from './combat';
 import { add, mulQuat, normalize, quatFromRotation, rotate, scale, smoothstep, sub, vec, type Quat, type Vec3 } from './math';
@@ -38,6 +38,10 @@ export class Boss {
   pulseIn = stormRules.every;
   lit = 0;
   private spot: Vec3; private turnTo = 0; // hunting: where it is and which way it flies
+  /** Lifters lost: a crawler sinks towards the sand with each. */
+  lost = 0;
+  private settled = 0; // metres it has sunk so far
+  private ground: number[] = []; // crawling: the height it keeps clear of, all round its circle
   private along = 0; // radians on a circle, metres on an oval
   private lean = 0;
   private sink = 0;
@@ -48,10 +52,43 @@ export class Boss {
   constructor(readonly design: Leviathan, private centre: Vec3, private heading = 0, private low?: { radius: number; height: number }) {
     if (design.route.kind === 'oval') this.along = OVAL_START;
     this.reach = Math.max(...design.hull.flatMap((b) => [b.min, b.max]).map((p) => Math.hypot(p.x, p.y, p.z)));
+    if (design.route.kind === 'crawl') { this.along = heading; this.ground = this.survey(design.route.radius); }
     this.spot = centre; this.turnTo = heading;
     this.pos = this.prev = this.at(); this.rot = this.facing();
     this.setDoors(0);
     if (design.storm) this.gather(1);
+  }
+  /** The highest ground under and just ahead of the hull, for each step round the circle, smoothed so that it rises and sinks slowly. */
+  private survey(radius: number): number[] {
+    const n = Math.ceil((2 * Math.PI * radius) / 120), seen = new Map<number, number>(), step = 140, wide = Math.max(this.design.spread.x, this.design.spread.z) + 80;
+    const height = (x: number, z: number): number => {
+      const i = Math.round(x / step), j = Math.round(z / step), key = i * 4096 + j;
+      let h = seen.get(key);
+      if (h === undefined) seen.set(key, (h = Math.max(0, terrainHeight(i * step, j * step))));
+      return h;
+    };
+    const top = Array.from({ length: n }, (_, k) => {
+      const a = (k / n) * 2 * Math.PI, x = this.centre.x + Math.cos(a) * radius, z = this.centre.z + Math.sin(a) * radius;
+      let most = 0;
+      for (let u = -wide; u <= wide; u += step) for (let v = -wide; v <= wide; v += step) if (Math.hypot(u, v) <= wide) most = Math.max(most, height(x + u, z + v));
+      return most;
+    });
+    const near = (list: number[], k: number, by: number): number[] => Array.from({ length: 2 * by + 1 }, (_, i) => list[(k + i - by + n) % n]);
+    const high = top.map((_, k) => Math.max(...near(top, k, 4)));
+    return high.map((_, k) => { const l = near(high, k, 4); return l.reduce((s, h) => s + h, 0) / l.length; });
+  }
+  /** The ground a crawler reckons with where it is now. */
+  private get floor(): number {
+    const n = this.ground.length, k = (((this.along / (2 * Math.PI)) % 1) + 1) % 1 * n, i = Math.floor(k) % n;
+    return this.ground[i] + (this.ground[(i + 1) % n] - this.ground[i]) * (k - Math.floor(k));
+  }
+  /** Metres between a crawler's belly and the highest ground below it. */
+  get gap(): number { const r = this.design.route; return r.kind === 'crawl' ? r.gap - this.settled : Infinity; }
+  /** Is this place between a crawler's belly and the ground? */
+  under(p: Vec3): boolean {
+    if (this.design.route.kind !== 'crawl' || this.gone) return false;
+    const d = this.local(p), h = this.design.hull[0];
+    return d.y < 0 && d.x > h.min.x && d.x < h.max.x && d.z > h.min.z && d.z < h.max.z;
   }
   /** Wraps itself in a new storm. Banks it has already lost stay where they are. */
   gather(size = 0): void { for (const lobes of this.design.storm ?? []) this.banks.push({ lobes, size, pos: this.pos, rot: this.rot, loose: false }); }
@@ -78,6 +115,11 @@ export class Boss {
   private at(): Vec3 {
     const route = this.design.route;
     if (route.kind === 'hunt') { this.path = vec(Math.sin(this.turnTo), 0, -Math.cos(this.turnTo)); return this.spot; }
+    if (route.kind === 'crawl') {
+      const a = this.along;
+      this.path = vec(-Math.sin(a), 0, Math.cos(a)); this.lean = 0;
+      return vec(this.centre.x + Math.cos(a) * route.radius, this.floor + this.gap, this.centre.z + Math.sin(a) * route.radius);
+    }
     if (route.kind === 'circle') {
       const a = this.along, height = (this.low?.height ?? this.centre.y) - this.centre.y;
       this.path = vec(-Math.sin(a), 0, Math.cos(a)); this.lean = 0.08;
@@ -95,6 +137,7 @@ export class Boss {
   private facing(): Quat {
     const yaw = Math.atan2(-this.path.x, -this.path.z), half = yaw / 2, turn: Quat = { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) };
     if (this.design.breakAt !== undefined) return mulQuat(quatFromRotation(rotate(turn, vec(0, 0, -this.lean - Math.min(0.25, this.fallTime * 0.02)))), turn);
+    if (this.design.route.kind === 'crawl') return mulQuat(quatFromRotation(rotate(turn, vec(-0.03 * smoothstep(0, 9, this.fallTime), 0, 0.05 * smoothstep(2, 10, this.fallTime)))), turn);
     // A solid one that falls whole goes down by the nose.
     if (this.design.solid) return mulQuat(quatFromRotation(rotate(turn, vec(-0.5 * smoothstep(0, 9, this.fallTime), 0, -this.lean - 0.35 * smoothstep(0, 12, this.fallTime)))), turn);
     const lean = quatFromRotation(rotate(turn, vec(this.falling ? -Math.min(0.5, this.sink / 200) : 0, 0, -this.lean - (this.falling ? this.sink / 160 : 0))));
@@ -163,7 +206,10 @@ export class Boss {
     this.prev = this.pos;
     if (this.lowered && this.low && !this.falling) this.down = Math.min(1, this.down + dt / SINK_SECONDS);
     if (route.kind === 'hunt') this.hunt(dt, route.turn, quarry);
-    else this.along += (route.kind === 'circle' ? speed / this.radius : speed) * dt;
+    else if (route.kind === 'crawl') {
+      this.along += (speed / route.radius) * (1 - smoothstep(0, 9, this.fallTime)) * dt;
+      this.settled = Math.min(crawlRules.settle * this.lost, this.settled + crawlRules.sinkRate * dt);
+    } else this.along += (route.kind === 'circle' ? speed / this.radius : speed) * dt;
     if (tunnel) {
       const open = Math.min(1, Math.max(0, this.doors + ((this.openFor > 0 ? 1 : -1) * dt) / DOOR_SECONDS));
       if (open !== this.doors) this.setDoors(open);
@@ -172,6 +218,8 @@ export class Boss {
     if (this.fire !== null && (this.fire -= FIRE_SPEED * dt) < tunnel!.bow - 200 - FIRE_LENGTH) this.fire = null;
     if (this.falling) this.fallTime += dt;
     if (this.falling) this.sink += (this.sink * 0.35 + 9) * dt;
+    // A crawler comes to rest on the sand and stays there.
+    if (route.kind === 'crawl' && this.sink > this.gap + 25) { this.sink = this.gap + 25; this.gone = true; }
     this.pos = sub(this.at(), vec(0, this.sink, 0));
     this.rot = this.facing();
     for (const b of this.banks) {
@@ -182,7 +230,7 @@ export class Boss {
       if (this.lit > 0) this.lit = Math.max(0, this.lit - dt);
       if ((this.pulseIn -= dt) <= 0) { this.pulseIn += stormRules.every; this.lit = stormRules.lit; }
     } else this.lit = 0;
-    if (this.falling && this.pos.y < Math.max(0, terrainHeight(this.pos.x, this.pos.z)) + 10) this.gone = true;
+    if (this.falling && route.kind !== 'crawl' && this.pos.y < Math.max(0, terrainHeight(this.pos.x, this.pos.z)) + 10) this.gone = true;
     for (const f of parts) if (f.mount) {
       f.prevPos = f.jet.pos;
       f.jet.pos = this.place(f.mount);
