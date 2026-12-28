@@ -4,7 +4,7 @@ import { add, clamp, cross, dot, forwardOf, length, normalize, scale, sub, vec, 
 import { neutralControls, type Controls } from './pilot';
 import { clouds } from './clouds';
 import { maxTurnRate } from './flight';
-import { LOW_TARGET, SAFE_FLOOR, heightOver, steerClear } from './lowfly';
+import { LOW_TARGET, SAFE_FLOOR, heightOver, pullOut, steerClear } from './lowfly';
 import { AREA_HALF, terrainHeight, underground } from './terrain';
 
 // Every pilot but the player. They produce the same Controls a player does, so they obey the same physics.
@@ -296,10 +296,17 @@ export function decide(f: Fighter, type: PilotType, combat: Combat, dt: number):
       m.way = way === c.aim ? null : way;
     }
     if (m.way) c.aim = m.way;
-  } else for (const s of [0.8, 2, 3.5]) {
-    const p = add(jet.pos, scale(jet.path, jet.speed * s));
-    const room = f.team === 0 || (m.mood === 'defend' && m.move === 'dive') ? 90 : SAFE_FLOOR;
-    if (p.y < room || underground(p.x, p.y - room, p.z)) { c.aim = normalize(vec(nose.x, clamp(1.6 - s * 0.3, 0.5, 1.4), nose.z)); break; }
+  } else {
+    for (const s of [0.8, 2, 3.5]) {
+      const p = add(jet.pos, scale(jet.path, jet.speed * s));
+      const room = f.team === 0 || (m.mood === 'defend' && m.move === 'dive') ? 90 : SAFE_FLOOR;
+      if (p.y < room || underground(p.x, p.y - room, p.z)) { c.aim = normalize(vec(nose.x, clamp(1.6 - s * 0.3, 0.5, 1.4), nose.z)); break; }
+    }
+    if (slash) {
+      // Too fast and clumsy for that alone: it also checks that it could still pull out a moment later.
+      if ((m.look -= dt) <= 0) { m.look = 0.1; m.way = pullOut(jet, c.aim, 0.6 * maxTurnRate(jet.speed, combat.flight) * type.turn * (f.team ? combat.level.turn : 1)); }
+      if (m.way) c.aim = m.way;
+    }
   }
   if (jet.pos.y > 7000) c.aim = normalize(vec(m.aim.x, -0.3, m.aim.z));
   return { controls: c, trigger: t };
