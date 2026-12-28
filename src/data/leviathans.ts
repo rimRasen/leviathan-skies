@@ -1,0 +1,79 @@
+import { vec, type Vec3 } from '../sim/math';
+import type { GroundKind } from './tuning';
+
+// The flying warships, as plain numbers. Hull space: x right, y up, z back, in metres from the middle. The nose is at -z.
+
+/** A solid part of the hull. The same boxes are drawn and flown into. */
+export interface Box {
+  min: Vec3; max: Vec3;
+  /** Front edge swept back by this many metres per metre from the middle. */
+  sweep?: number;
+}
+export type Route =
+  | { kind: 'circle'; radius: number }
+  /** Two straight legs joined by half circles. */
+  | { kind: 'oval'; leg: number; radius: number };
+export interface Leviathan {
+  name: string;
+  speed: number;
+  height: number;
+  route: Route;
+  /** Where each kind of part sits, in the order they are added. */
+  mounts: Partial<Record<GroundKind, Vec3[]>>;
+  hull: Box[];
+  /** Does the hull stop missiles, bullets and locks? */
+  solid: boolean;
+  /** Rooms of space other pilots keep out of. */
+  keepOut: Box[];
+  /** Both ends of the tunnel: its half width, half height, and where the doors are. They open on straight legs once unlocked. */
+  tunnel?: { x: number; y: number; stern: number; bow: number; thick: number };
+  /** Half of its width and length, for spreading explosions. */
+  spread: { x: number; z: number };
+  /** Drawn from a file in public/models. Left out: drawn as its boxes. */
+  model?: string;
+}
+const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, sweep?: number): Box => ({ min: vec(x0, y0, z0), max: vec(x1, y1, z1), sweep });
+/** The same box on both sides. */
+const pair = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Box[] => [box(x0, x1, y0, y1, z0, z1), box(-x1, -x0, y0, y1, z0, z1)];
+
+/** 266 m across. Stops jets but not shots. */
+const flagship: Leviathan = {
+  name: 'FLAGSHIP', speed: 95, height: 3000, route: { kind: 'circle', radius: 5200 }, solid: false, model: 'flagship', spread: { x: 110, z: 40 },
+  mounts: {
+    engine: [vec(-105, 4, 38), vec(-55, 6, 42), vec(55, 6, 42), vec(105, 4, 38)],
+    turret: [vec(0, -23, 5), vec(-80, 14, -5), vec(80, 14, -5)],
+    launcher: [vec(-32, 20, 5), vec(32, 20, 5)],
+    core: [vec(0, 26, 30)],
+  },
+  hull: [box(-130, 130, -9, 9, -35, 45, 0.3), box(-24, 24, -19, 19, -75, 75)],
+  keepOut: [],
+};
+
+/**
+ * A carrier 1,100 m long. A tunnel 160 x 90 m and 700 m long runs through it, open at both ends when the doors are.
+ * The size comes from flying a simulated pilot through it: at 250 m/s a narrower one, or one that turns, is mostly walls.
+ * The reactors sit in recesses in the tunnel walls, so they can only be seen from inside or right behind the stern.
+ */
+const drover: Leviathan = {
+  name: 'DROVER', speed: 95, height: 1950, route: { kind: 'oval', leg: 9500, radius: 2200 }, solid: true, spread: { x: 130, z: 480 },
+  tunnel: { x: 80, y: 45, stern: 350, bow: -350, thick: 12 },
+  mounts: {
+    bay: [vec(137, 0, -190), vec(-137, 0, -190), vec(137, 0, 190), vec(-137, 0, 190)],
+    turret: [vec(-95, 101, -290), vec(95, 101, -290), vec(-95, 101, 290), vec(95, 101, 290)],
+    vent: [vec(-45, 99, -230), vec(45, 99, -230), vec(-45, 99, 0), vec(45, 99, -60), vec(-45, 99, 230), vec(45, 99, 230)],
+    reactor: [vec(88, 0, 100), vec(-88, 0, -230)],
+  },
+  hull: [
+    box(-130, 130, 45, 95, -350, 350), box(-130, 130, -80, -45, -350, 350), // roof and floor
+    // Walls, with a recess 85 m long for each reactor.
+    box(80, 130, -45, 45, -350, 85), box(108, 130, -45, 45, 85, 170), box(80, 130, -45, 45, 170, 350),
+    box(-130, -80, -45, 45, -350, -245), box(-130, -108, -45, 45, -245, -160), box(-130, -80, -45, 45, -160, 350),
+    ...pair(90, 135, -55, 40, -550, -350), // two prongs at the bow
+    ...pair(95, 155, -60, 65, 350, 550), // engine housings at the stern
+    ...pair(130, 420, 5, 27, -60, 140), // wings
+    box(45, 88, 95, 190, 90, 190), // bridge
+  ],
+  keepOut: [box(-200, 200, -150, 260, -620, 620), box(-480, 480, -50, 85, -130, 210)],
+};
+export const leviathans = { flagship, drover };
+export type LeviathanName = keyof typeof leviathans;

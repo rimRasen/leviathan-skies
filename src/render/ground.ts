@@ -18,17 +18,31 @@ export class GroundView {
       if (name !== kind) this.turret = node;
       body.add(node);
     }
+    if (!body.children.length) body.add(this.plain(kind, own));
     if (below) body.scale.y = -1;
     this.group.add(body);
     this.paint = [...own.values()] as THREE.MeshStandardMaterial[];
     if (kind === 'engine') this.fire = new THREE.Mesh(new THREE.ConeGeometry(6, 46, 16, 1, true).rotateX(Math.PI / 2).translate(0, 0, 37),
       new THREE.MeshBasicMaterial({ color: 0x8fc4ff, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     if (kind === 'core') { this.fire = new THREE.Mesh(new THREE.SphereGeometry(8, 24, 16), new THREE.MeshBasicMaterial({ color: 0xff7a3a, fog: false })); this.fire.position.y = 4; }
+    if (kind === 'reactor') this.fire = new THREE.Mesh(new THREE.SphereGeometry(11, 24, 16), new THREE.MeshBasicMaterial({ color: 0x66e0ff, fog: false }));
+    if (kind === 'vent') { this.fire = new THREE.Mesh(new THREE.BoxGeometry(20, 2, 20), new THREE.MeshBasicMaterial({ color: 0xff7a3a, fog: false })); this.fire.position.y = 3; }
     if (this.fire) this.group.add(this.fire);
+  }
+  /** Parts without a model yet: plain blocks. */
+  private plain(kind: GroundKind, own: Map<THREE.Material, THREE.Material>): THREE.Object3D {
+    const body = new THREE.Group(), block = (w: number, h: number, l: number, colour: number, x = 0, y = 0, z = 0): void => {
+      const m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.7 }), mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m);
+      mesh.position.set(x, y, z); own.set(m, m); body.add(mesh);
+    };
+    if (kind === 'bay') { block(14, 46, 76, 0xc98a2b); block(18, 34, 60, 0x23272c); } // a dark mouth in a yellow frame
+    else if (kind === 'vent') for (const s of [1, -1]) { block(28, 7, 4, 0x4d5358, 0, 0, s * 12); block(4, 7, 28, 0x4d5358, s * 12, 0, 0); }
+    else for (const s of [1, -1]) block(18, 5, 18, 0x4d5358, 0, s * 13, 0);
+    return body;
   }
   /** Radar dishes sweep; guns and launchers face their target. */
   aim(time: number, dx: number | null, dz: number): void {
-    this.fire?.scale.setScalar(1 + 0.08 * Math.sin(time * (this.kind === 'core' ? 6 : 60)));
+    this.fire?.scale.setScalar(1 + 0.08 * Math.sin(time * (this.kind === 'engine' ? 60 : 6)));
     if (this.turret) this.turret.rotation.y = dx === null ? time * 0.8 : Math.atan2(-dx, -dz);
   }
   glow(amount: number): void { for (const p of this.paint) p.emissive.setScalar(amount); }

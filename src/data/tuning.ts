@@ -121,7 +121,7 @@ export interface PilotType {
   turn: number; // share of the player's turn rate
   thrust: number; // share of the player's engine power
   floor: number; // metres above the ground it dares to follow you down to. 180: stays up there, and hops over hills instead of steering round them
-  style: 'dogfight' | 'slash' | 'bomber' | 'sniper' | 'cruise'; // slash: fast pass, fire, run, come back
+  style: 'dogfight' | 'slash' | 'bomber' | 'sniper' | 'cruise' | 'runner'; // runner: only gets away. slash: fast pass, fire, run, come back
   /** What sets it apart. panic: weaves wildly when locked. flank: waits behind you, not beside you. overshoot: brakes hard so a chaser flies past. */
   trick: 'panic' | 'flank' | 'charge' | 'overshoot' | 'none';
   /** What it does when you line up on it. None: only its trick. */
@@ -154,6 +154,8 @@ export const pilotTypes = {
   lancer: { label: 'LANCER', hp: 90, points: 400, turn: 0.75, thrust: 0.95, floor: 180, style: 'sniper', reaction: 0.5, missileWait: 16, flares: 2, flareChance: 0.6, dodgeChance: 0.6, breakChance: 0.6, trick: 'none', counter: 0, patience: 99, shotAngle: 1, moves: [] },
   /** Cruise missile: follows the canyon at a steady speed and never dodges. The canyon walls are what protects it. */
   dart: { label: 'CRUISE MISSILE', hp: 40, points: 300, turn: 1, thrust: 1, floor: 180, style: 'cruise', reaction: 1, missileWait: 99, flares: 0, flareChance: 0, dodgeChance: 0, breakChance: 0, trick: 'none', counter: 0, patience: 99, shotAngle: 1, moves: [] },
+  /** An officer leaving a beaten leviathan: runs, weaves and burns flares, but never shoots. */
+  courier: { label: "OFFICER'S JET", hp: 90, points: 1500, turn: 0.7, thrust: 1.3, floor: 180, style: 'runner', reaction: 0.5, missileWait: 99, flares: 3, flareChance: 0.6, dodgeChance: 0.5, breakChance: 0.4, trick: 'none', counter: 0, patience: 99, shotAngle: 1, moves: [] },
   wingman: { label: 'ROOK', hp: 100, points: 0, turn: 0.85, thrust: 1.25, floor: 90, style: 'dogfight', reaction: 0.4, missileWait: 10, flares: 4, flareChance: 0.6, dodgeChance: 0.8, breakChance: 0.3, trick: 'none', counter: 0.5, patience: 6, shotAngle: -0.3, moves: ['break', 'climb', 'scissors'] },
 } satisfies Record<string, PilotType>;
 export type Kind = keyof typeof pilotTypes;
@@ -161,7 +163,7 @@ export type Kind = keyof typeof pilotTypes;
 export const cruise = { speed: 185, height: 105, gap: 650 };
 
 /** Targets on the ground. */
-export const groundTypes: Record<'sam' | 'flak' | 'depot' | 'station' | 'engine' | 'turret' | 'launcher' | 'core', { label: string; hp: number; points: number; fires?: 'missiles' | 'guns' }> = {
+export const groundTypes: Record<'sam' | 'flak' | 'depot' | 'station' | 'engine' | 'turret' | 'launcher' | 'core' | 'bay' | 'vent' | 'reactor', { label: string; hp: number; points: number; fires?: 'missiles' | 'guns'; wide?: number /* metres added to how near a shot must pass */ }> = {
   /** Fires missiles at whatever it can see. Fly low or behind a hill and it can't. */
   sam: { label: 'SAM', hp: 50, points: 300, fires: 'missiles' },
   /** Dangerous close up, harmless from far away. */
@@ -175,6 +177,10 @@ export const groundTypes: Record<'sam' | 'flak' | 'depot' | 'station' | 'engine'
   turret: { label: 'TURRET', hp: 50, points: 200, fires: 'guns' },
   launcher: { label: 'LAUNCHER', hp: 50, points: 300, fires: 'missiles' },
   core: { label: 'CORE', hp: 400, points: 3000 },
+  // Parts of the DROVER. Both reactors pay 2,000 more than all six vents: that is the reward for flying inside.
+  bay: { label: 'LAUNCH BAY', hp: 100, points: 400, wide: 12 },
+  vent: { label: 'VENT', hp: 100, points: 200 },
+  reactor: { label: 'REACTOR', hp: 50, points: 1600, wide: 14 },
 };
 export type GroundKind = keyof typeof groundTypes;
 export type AnyKind = Kind | GroundKind;
