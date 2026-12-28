@@ -107,7 +107,7 @@ export class Combat {
     const w = this.weapons, type = f.kind && !isGround(f.kind) ? f.own ?? pilotTypes[f.kind] : null, hp = f.kind ? targetInfo(f.kind).hp : 100;
     Object.assign(f, {
       jet, prevPos: jet.pos, prevRot: jet.rot, hp, maxHp: hp, alive: true, missiles: w.missiles, rails: [0, 0], flares: type ? type.flares : w.flares,
-      flareTime: 0, ammo: w.ammo, lock: 0, target: null, shotWait: 0, mind: type ? newMind() : null,
+      flareTime: 0, ammo: w.ammo, lock: 0, target: null, shotWait: 0, mind: type ? newMind((f.id % 12) / 120) : null,
       cover: 0, stock: arms.map((a) => ({ left: a.ammo, wait: 0 })), locks: new Map(),
     });
   }
@@ -220,7 +220,11 @@ export class Combat {
     this.fly(f, controls, trigger, own, dt);
     if (type.style === 'sniper') this.snipe(f, type, dt);
     if (trigger.missile && f.target) f.target.shotWait = this.level.gap;
-    if (f.jet.pos.y < 2 || underground(f.jet.pos.x, f.jet.pos.y - 2, f.jet.pos.z)) this.destroy(f, null);
+    if (f.jet.pos.y < 2 || underground(f.jet.pos.x, f.jet.pos.y - 2, f.jet.pos.z)) {
+      // Flew into a hill while chasing the player: the player's kill.
+      const lured = f.team === 1 && f.target === this.player && f.mind?.mood === 'attack';
+      this.destroy(f, lured ? this.player : null);
+    }
   }
 
   /** A LANCER lines up from far off, then sends one long-range missile. */
