@@ -126,7 +126,7 @@ using (var server = new Server(web))
         Check("launcher: patches", Launch(server.Address) == 0 && Same(At("two"), At("real", "game", "two")) && server.Sent < 600_000);
         Put(At("real", "Leviathan Skies.exe"), [1]);
         Check("launcher: replaces an old launcher", Launch(server.Address) == 0 && new FileInfo(At("real", "Leviathan Skies.exe")).Length == new FileInfo(launcher).Length);
-        Check("launcher: without a connection the game stays", Launch("http://localhost:9/") == 1 && Same(At("two"), At("real", "game", "two")));
+        Check("launcher: without a connection the game stays", Launch("http://nothing.invalid/") == 1 && Same(At("two"), At("real", "game", "two")));
     }
 }
 if (args.Length > 2)
@@ -136,7 +136,7 @@ if (args.Length > 2)
         p.WaitForExit();
         Check("launcher: installs the real game", p.ExitCode == 0 && Same(args[2], Directory.GetDirectories(At("game", "game")).Single()));
     }
-Check("without a server, asking for news fails", Throws(() => new Updater(At("home"), "http://localhost:9/").Newest()));
+Check("without a server, asking for news fails", Throws(() => new Updater(At("home"), "http://nothing.invalid/").Newest()));
 Directory.Delete(root, true);
 Console.WriteLine(failed == 0 ? "All good." : failed + " wrong.");
 return failed == 0 ? 0 : 1;
