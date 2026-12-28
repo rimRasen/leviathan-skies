@@ -31,12 +31,17 @@ The game is moving from the browser to [Godot 4.8](https://godotengine.org) with
 - `CloudPass.cs` draws clouds, haze, sunbeams and curtains of rain between the solid scene and everything see-through, in three steps: `cloud_march` at half size, `cloud_settle` blends with the frame before, `cloud_lay` puts them over the scene. The clouds are the balls in `sim/Clouds.cs`, because they decide what hides you.
 - Haze is written twice, in `air.gdshaderinc` and `air.glslinc`. Change both together.
 - See-through things multiply their strength by `past_cloud`, or they show through clouds in front of them.
-- `Weather.cs`: rain, water on the glass and lightning. Only for show; the rules know nothing of it. "Reduce flashing" dims the lightning.
+- `Weather.cs`: rain, water on the glass and lightning. Only for show; the rules know nothing of it. Turning off "Bright flashes" in Settings dims the lightning.
 - `Marks.cs`: scorched ground (decals, on layer 1 only) and places that go on burning. Smoke is on layer 2, so soot is never painted onto it.
 - Smoke that should rise needs a low `slow` in `Puffs.Add`, or it stops and piles up into a black dome.
+- `LandColours.cs` holds every colour of the ground, by region. Restyle the land there. The close-up pictures (`assets/meadow`, `rock`, `scree`, `sand`) are made from CC0 photographs by `art/photos.py` and only add grain. Import them as VRAM compressed, not high quality: BC7 is so slow without a graphics card that the automatic checks would time out.
+- `sea.gdshader`: waves too small to see turn into roughness; foam follows the depth in `LandMap.Height`. `hull.gdshader`: painted plates, rust and soot over the model's own pictures.
+- A leviathan's shadow on the land is worked out in `land_light.gdshaderinc`, so it reaches any distance.
+- Anything handed to `RenderingDevice` goes through `Card.cs`, which keeps it alive during the call. Without that the game crashes now and then in release builds.
+- When the graphics card can't hold 60, the game first draws at a lower sharpness (`ease` in `Main.cs`), then steps the graphics level down unless the player picked it.
 - F3 shows the speed. Settings > Speed test flies through five heavy scenes and saves `speed-test.txt` in the game's user folder. `-- speed` does the same and quits; `SPEED=2` measures each for 2 seconds.
 - Why it looks the way it does, and what other games do: [`research/graphics.md`](../research/graphics.md).
 
 ## Checking without a player
 
-Arguments after `--`: `photos=side,tunnel,chase@40,town+night,frost,menu,cloud,incloud,beams,bolt,bombs@22` saves pictures in the folder named by `OUT`; `tryout` (with `mission=market-day` for another mission) presses real keys through the start screen, a flight, pause and restart. Without a graphics card, set `FAST=1`.
+Arguments after `--`: `photos=side,tunnel,chase@40,town+night,frost,menu,cloud,incloud,beams,bolt,bombs@22,sea,coast,plain,autumn,snow,desert,ash` saves pictures in the folder named by `OUT`; `tryout` (with `mission=market-day` for another mission) presses real keys through the start screen, a flight, pause and restart. Without a graphics card, set `FAST=1`.

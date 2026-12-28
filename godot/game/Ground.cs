@@ -31,8 +31,9 @@ public sealed partial class Ground : Node3D
     {
         this.land = land;
         material.SetShaderParameter("land_light_map", land.Light); material.SetShaderParameter("cloud_shadow_map", Pictures.CloudShadow); material.SetShaderParameter("noise", Pictures.Noise); material.SetShaderParameter("region_map", Pictures.Region);
+        LandColours.Paint(material);
         material.SetShaderParameter("road_end", (float)Road.Market.Length);
-        foreach (var (name, file) in new[] { ("meadow", "meadow"), ("rock_map", "rock"), ("scree_map", "scree"), ("canopy", "canopy") }) material.SetShaderParameter(name, GD.Load<Texture2D>($"res://assets/{file}.webp"));
+        foreach (var (name, file) in new[] { ("meadow", "meadow"), ("meadow_hue", "meadow_hue"), ("sand_map", "sand"), ("rock_map", "rock"), ("scree_map", "scree"), ("canopy", "canopy") }) material.SetShaderParameter(name, GD.Load<Texture2D>($"res://assets/{file}.webp"));
     }
 
     /// <summary>Tiles still missing for the last viewpoint.</summary>
@@ -130,7 +131,7 @@ public sealed partial class Ground : Node3D
         t.Lean = land.Lean(t.X, t.Z, t.Size);
         var own = (ShaderMaterial)material.Duplicate(); own.SetShaderParameter("lean_map", t.Lean); own.SetShaderParameter("tile_size", (float)t.Size);
         t.Mesh = new() { Mesh = mesh, MaterialOverride = own, Position = Space.At(new(t.X, 0, t.Z)), Visible = false, CastShadow = t.Size <= 4096 ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
-        AddChild(t.Mesh);
+        AddChild(t.Mesh); GC.KeepAlive(mesh); GC.KeepAlive(own); // see Card.cs
     }
     private void ForgetOld()
     {
