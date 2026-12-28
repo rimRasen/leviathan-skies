@@ -1,12 +1,14 @@
 # Tests the Godot version and builds it for Windows. From main, the build goes to https://github.com/rimRasen/leviathan-skies/releases/tag/godot-latest
 # The launcher (launcher/README.md) fetches it from there: publishing is what gives players the update.
+# A pull request gets the full round of checks. After the merge, the build that passed there is published as it is. Only when main had
+# moved on in the meantime, so that the merged game is not the one that was tested, is it built and checked again.
 name: Godot version
 on:
   push:
     branches: [main]
-    paths: ['godot/**', 'launcher/**', '.github/workflows/godot.yml']
+    paths: ['godot/**', 'launcher/**', '.github/actions/**', '.github/workflows/godot.yml']
   pull_request:
-    paths: ['godot/**', 'launcher/**', '.github/workflows/godot.yml']
+    paths: ['godot/**', 'launcher/**', '.github/actions/**', '.github/workflows/godot.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,9 +17,46 @@ concurrency:
   # On main a newer push waits its turn. Cutting off a run there could leave the release half replaced.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
-  GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable
+  # Everything that makes a build what it is. The name of a build is made from the contents, so the same game has the same name everywhere.
+  CONTENTS: HEAD:godot HEAD:launcher HEAD:.github/actions HEAD:.github/workflows/godot.yml
 jobs:
+  find:
+    # Looks for a run that already built exactly this and passed.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions: { contents: read, actions: read }
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+      name: ${{ steps.find.outputs.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: find
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          name=update-$(git rev-parse $CONTENTS | sha256sum | cut -c1-16)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          # Not from forks: anyone could give a build any name there.
+          for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100" --jq '.artifacts[] | select(.expired | not) | .workflow_run | select(.repository_id == .head_repository_id) | .id'); do
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.path == ".github/workflows/godot.yml" and .conclusion == "success"')
+            if [ "$passed" = true ]; then
+              echo "Already tested: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+              echo "run=$run" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
+  keep-tools:
+    # Pull requests can only use what main has kept, and main itself rarely builds.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - uses: ./.github/actions/tools
+        with: { only-keep: true }
   test:
+    needs: find
+    if: ${{ !cancelled() && !needs.find.outputs.run }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -28,18 +67,17 @@ jobs:
       - run: dotnet run -c Release
         working-directory: launcher/tests
   build:
+    needs: find
+    if: ${{ !cancelled() && !needs.find.outputs.run }}
     runs-on: ubuntu-latest
+    outputs: { name: '${{ steps.name.outputs.name }}' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v5
         with: { dotnet-version: 10.0.x }
-      - name: Get Godot and what it needs to build for Windows
-        run: |
-          curl -fsSLo editor.zip $GODOT/Godot_v4.8-stable_mono_linux_x86_64.zip
-          curl -fsSLo templates.zip $GODOT/Godot_v4.8-stable_mono_export_templates.tpz
-          to=~/.local/share/godot/export_templates/4.8.stable.mono; mkdir -p $to ~/godot
-          unzip -q editor.zip -d ~/godot; unzip -qj templates.zip templates/version.txt 'templates/windows_release_x86_64*' -d $to; rm editor.zip templates.zip
-          ln -s ~/godot/*/Godot_v4.8-stable_mono_linux.x86_64 ~/godot/run
+      - uses: ./.github/actions/tools
+      - id: name
+        run: echo "name=update-$(git rev-parse $CONTENTS | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - name: Build
         working-directory: godot
         run: |
@@ -49,7 +87,7 @@ jobs:
           ! grep -E '^ERROR' build.log
           test -f "build/Leviathan Skies/data_LeviathanSkies_windows_x86_64/LeviathanSkies.dll"
       - uses: actions/upload-artifact@v5
-        with: { name: windows, path: godot/build, retention-days: 7 }
+        with: { name: windows, path: godot/build, retention-days: 30, compression-level: 1 }
       - name: Make the launcher and what it downloads
         working-directory: launcher
         run: |
@@ -58,10 +96,11 @@ jobs:
           dotnet run -c Release --project pack -- "../godot/build/Leviathan Skies" LeviathanSkies.exe $exe update "$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT-${GITHUB_SHA::7}" "Build $GITHUB_RUN_NUMBER, $(date -u +'%-d %B %Y')"
           cp $exe update/
       - uses: actions/upload-artifact@v5
-        with: { name: update, path: launcher/update, retention-days: 7 }
+        with: { name: '${{ steps.name.outputs.name }}', path: launcher/update, retention-days: 30, compression-level: 0 }
   try:
     # Presses real keys through the start screen, a flight, pause and restart, on Windows. There is no graphics card, so it is drawn slowly and very small.
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: windows-latest
     strategy: { matrix: { mission: [first-light, market-day, drover] } }
     timeout-minutes: 20
@@ -75,6 +114,7 @@ jobs:
           grep 'tryout: all good' try.log
   try-launcher:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -84,27 +124,30 @@ jobs:
       - uses: actions/download-artifact@v6
         with: { name: windows, path: build }
       - uses: actions/download-artifact@v6
-        with: { name: update, path: update }
+        with: { name: '${{ needs.build.outputs.name }}', path: update }
       - shell: bash
         run: dotnet run -c Release --project launcher/tests -- update/LeviathanSkies-Launcher.exe update "build/Leviathan Skies"
   publish:
-    if: github.ref == 'refs/heads/main'
-    needs: [test, build, try, try-launcher]
+    needs: [find, test, build, try, try-launcher]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.find.outputs.run ||
+      (needs.test.result == 'success' && needs.build.result == 'success' && needs.try.result == 'success' && needs.try-launcher.result == 'success')) }}
     runs-on: ubuntu-latest
-    permissions: { contents: write }
+    permissions: { contents: write, actions: read }
     steps:
       - uses: actions/download-artifact@v6
-        with: { name: windows }
+        with: { name: windows, run-id: '${{ needs.find.outputs.run || github.run_id }}', github-token: '${{ github.token }}' }
       - uses: actions/download-artifact@v6
-        with: { name: update, path: update }
+        with: { name: '${{ needs.find.outputs.name || needs.build.outputs.name }}', path: update, run-id: '${{ needs.find.outputs.run || github.run_id }}', github-token: '${{ github.token }}' }
       - env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
         run: |
-          zip -qr LeviathanSkies-Windows.zip "Leviathan Skies"
           gh release view godot-latest >/dev/null 2>&1 || gh release create godot-latest --prerelease --target "$GITHUB_SHA" --title "Leviathan Skies for Windows (test build)" --notes ""
           gh release edit godot-latest --notes "**Download LeviathanSkies-Launcher.exe and start it.** It installs the game, starts it, and patches it from then on. The first time, Windows may warn that it doesn't know the program: choose More info, then Run anyway. The zip is the same game without a launcher or updates."
           # The manifest goes last: from that moment launchers ask for the new pack.
-          gh release upload godot-latest update/*.pack update/LeviathanSkies-Launcher.exe LeviathanSkies-Windows.zip --clobber
+          gh release upload godot-latest update/*.pack update/LeviathanSkies-Launcher.exe --clobber
           gh release upload godot-latest update/game.manifest --clobber
+          zip -qr LeviathanSkies-Windows.zip "Leviathan Skies"
+          gh release upload godot-latest LeviathanSkies-Windows.zip --clobber
           # Keep the pack before this one, for downloads that are still running.
           gh release view godot-latest --json assets --jq '[.assets[] | select(.name | endswith(".pack"))] | sort_by(.createdAt) | .[:-2][].name' |
             while read -r old; do gh release delete-asset godot-latest "$old" --yes; done

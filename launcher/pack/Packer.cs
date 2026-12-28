@@ -25,19 +25,25 @@ public static class Packer
                 var file = new GameFile { Path = Path.GetRelativePath(folder, path).Replace('\\', '/') };
                 made.Files.Add(file);
                 var all = File.ReadAllBytes(path);
+                var fresh = new List<(Piece Piece, int At)>();
                 for (var at = 0; at < all.Length;)
                 {
-                    var bytes = all.AsSpan(at, NextCut(all.AsSpan(at))).ToArray();
-                    var hash = Manifest.HashOf(bytes, bytes.Length);
+                    var length = NextCut(all.AsSpan(at));
+                    var hash = Manifest.HashOf(all.AsSpan(at, length).ToArray(), length);
                     if (!known.TryGetValue(hash, out var piece))
                     {
-                        var packed = Deflate(bytes);
-                        if (packed.Length >= bytes.Length) packed = bytes;
-                        known[hash] = piece = new Piece { Hash = hash, Length = bytes.Length, PackedAt = pack.Position, PackedLength = packed.Length };
-                        pack.Write(packed);
+                        known[hash] = piece = new Piece { Hash = hash, Length = length };
+                        fresh.Add((piece, at));
                     }
                     file.Pieces.Add(piece);
-                    at += bytes.Length;
+                    at += length;
+                }
+                // Compressing is the slow part, so it is spread over the processors.
+                foreach (var (piece, packed) in fresh.AsParallel().AsOrdered().Select(f => (f.Piece, Deflate(all.AsSpan(f.At, f.Piece.Length).ToArray()))))
+                {
+                    piece.PackedAt = pack.Position;
+                    piece.PackedLength = packed.Length;
+                    pack.Write(packed);
                 }
             }
         if (!made.Files.Any(f => f.Path == start)) throw new FileNotFoundException("Not in the game folder: " + start);
@@ -45,11 +51,13 @@ public static class Packer
         return made;
     }
 
+    /// <summary>Gives the bytes back as they are when compressing doesn't make them smaller.</summary>
     static byte[] Deflate(byte[] bytes)
     {
         using var packed = new MemoryStream();
         using (var deflate = new DeflateStream(packed, CompressionLevel.SmallestSize)) deflate.Write(bytes);
-        return packed.ToArray();
+        var small = packed.ToArray();
+        return small.Length < bytes.Length ? small : bytes;
     }
 
     static readonly ulong[] Mix = MakeMix();

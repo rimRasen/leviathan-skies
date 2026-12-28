@@ -1,0 +1,29 @@
+# Godot, its Windows export template and the .NET packages. They are downloaded once and then kept between runs.
+name: Build tools
+inputs:
+  only-keep:
+    description: Make sure the tools are kept, without unpacking them
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - id: kept
+      uses: actions/cache@v5
+      with:
+        key: tools-${{ hashFiles('.github/actions/tools/action.yml', 'godot/*.csproj', 'launcher/*/*.csproj') }}
+        path: |
+          ~/godot
+          ~/.local/share/godot/export_templates
+          ~/.nuget/packages
+        lookup-only: ${{ inputs.only-keep }}
+    - if: steps.kept.outputs.cache-hit != 'true'
+      shell: bash
+      env: { FROM: 'https://github.com/godotengine/godot/releases/download/4.8-stable' }
+      run: |
+        curl -fsSLo editor.zip $FROM/Godot_v4.8-stable_mono_linux_x86_64.zip
+        curl -fsSLo templates.zip $FROM/Godot_v4.8-stable_mono_export_templates.tpz
+        to=~/.local/share/godot/export_templates/4.8.stable.mono; mkdir -p $to ~/godot
+        unzip -q editor.zip -d ~/godot; unzip -qj templates.zip templates/version.txt 'templates/windows_release_x86_64*' -d $to; rm editor.zip templates.zip
+        ln -s ~/godot/*/Godot_v4.8-stable_mono_linux.x86_64 ~/godot/run
+        dotnet restore godot/LeviathanSkies.csproj -r win-x64 -p:SelfContained=true
+        for project in app pack tests; do dotnet restore launcher/$project; done
