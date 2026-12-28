@@ -14,7 +14,9 @@ import { AREA_HALF, SEA_LEVEL, canyonX, terrainHeight } from './terrain';
 export const STEP = 1 / 120;
 const RESPAWN_SECONDS = 1.8;
 
-export type GameEvent = { type: 'crashed'; pos: Vec3 } | { type: 'spawned' } | { type: 'rival'; name: string } | { type: 'wave'; number: number; kinds: AnyKind[] } | { type: 'cleared' } | { type: 'stage'; goal: string } | { type: 'ring'; done: number; of: number } | { type: 'bombed'; pos: Vec3 } | { type: 'bossDown' } | { type: 'bossGone'; pos: Vec3 } | { type: 'done' } | { type: 'radio'; text: string } | CombatEvent;
+/** Who is on the radio: your wingman, or the controller who speaks when the wingman is out. */
+export type Speaker = 'ROOK' | 'COMMAND';
+export type GameEvent = { type: 'crashed'; pos: Vec3 } | { type: 'spawned' } | { type: 'rival'; name: string } | { type: 'wave'; number: number; kinds: AnyKind[] } | { type: 'cleared' } | { type: 'stage'; goal: string } | { type: 'ring'; done: number; of: number } | { type: 'bombed'; pos: Vec3 } | { type: 'bossDown' } | { type: 'bossGone'; pos: Vec3 } | { type: 'done' } | { type: 'radio'; who: Speaker; text: string } | CombatEvent;
 
 export interface Result { rank: Rank; score: number; points: number; bonus: number; deaths: number; time: number; kills: number; /** The named ace, if he was shot down. */ rival: string | null }
 
@@ -383,7 +385,7 @@ export class World {
   }
   /** A new wave or stage brings the wingman, flares and some repairs back. */
   private resupply(): void {
-    if (this.wingman && !this.wingman.alive) { this.resetWingman(); this.radio("Rook's back with you.", true); }
+    if (this.wingman && !this.wingman.alive) { this.resetWingman(); this.rook("Rook's back with you.", true); }
     const p = this.player, w = this.combat.weapons;
     p.flares = Math.max(p.flares, w.flares);
     p.hp = Math.min(100, p.hp + 40);
@@ -428,16 +430,23 @@ export class World {
     if (kinds.includes('sam')) this.radio(`SAMs ahead. Stay under ${groundRules.samFloor} metres and they can't see you.`, true);
   }
 
-  /** Something the wingman says. Minor lines are dropped when it is already talking. */
+  /** Something you need to hear. The wingman says it, or COMMAND while the wingman is out. Minor lines are dropped when someone is already talking. */
   private radio(text: string, important = false): void {
-    if (!this.wingman?.alive || (this.quiet > 0 && !important)) return;
+    this.say(this.wingman?.alive ? 'ROOK' : 'COMMAND', text, important);
+  }
+  /** Something only the wingman can say, about itself. Silent while it is out. */
+  private rook(text: string, important = false): void {
+    if (this.wingman?.alive) this.say('ROOK', text, important);
+  }
+  private say(who: Speaker, text: string, important: boolean): void {
+    if (this.quiet > 0 && !important) return;
     this.quiet = 4;
-    this.events.push({ type: 'radio', text });
+    this.events.push({ type: 'radio', who, text });
   }
 
   giveOrder(order: Order): void {
     this.combat.order = order;
-    this.radio({ focus: 'Copy, on your target.', free: 'Copy, picking my own.', cover: "Copy, I've got your back." }[order], true);
+    this.rook({ focus: 'Copy, on your target.', free: 'Copy, picking my own.', cover: "Copy, I've got your back." }[order], true);
   }
   /** Steps through the missile types, or picks one directly. */
   switchWeapon(step: number, direct?: number): void {
@@ -446,7 +455,7 @@ export class World {
   }
   toggleWingmanMissiles(): void {
     this.combat.wingmanMissiles = !this.combat.wingmanMissiles;
-    this.radio(this.combat.wingmanMissiles ? 'Missiles free.' : 'Guns only, copy.', true);
+    this.rook(this.combat.wingmanMissiles ? 'Missiles free.' : 'Guns only, copy.', true);
   }
 
   private report(e: CombatEvent): void {
@@ -459,7 +468,7 @@ export class World {
         this.chainTime = groupRules.chainSeconds;
         this.score += (e.on.worth ?? targetInfo(e.on.kind!).points) * this.chain;
       }
-      if (e.by === wingman && wingman) this.radio('Splash one!', true);
+      if (e.by === wingman && wingman) this.rook('Splash one!', true);
       else if (e.by === player) this.radio('Good kill.');
       if (!this.mission && !this.enemies().length && this.cleared !== this.wave) { this.cleared = this.wave; this.events.push({ type: 'cleared' }); }
     } else if (e.type === 'trick') {
@@ -467,9 +476,9 @@ export class World {
       else if (e.trick === 'cloud') { if (player.target === e.by) this.radio("He's running for the clouds."); }
       else if (e.trick === 'counter') { if (e.by.target === player) this.radio("He's turning on you!", true); }
       else if (e.by.target === player) this.radio("He's braking, don't overshoot!", true);
-    } else if (e.type === 'launch' && e.by === wingman) this.radio('Missile away.');
-    else if (e.type === 'hit' && e.on === wingman && e.weapon === 'missile') this.radio("I'm hit!");
-    else if (e.type === 'destroyed' && e.on === wingman) this.events.push({ type: 'radio', text: "I'm out! I'll be back." });
+    } else if (e.type === 'launch' && e.by === wingman) this.rook('Missile away.');
+    else if (e.type === 'hit' && e.on === wingman && e.weapon === 'missile') this.rook("I'm hit!");
+    else if (e.type === 'destroyed' && e.on === wingman) this.events.push({ type: 'radio', who: 'ROOK', text: "I'm out! I'll be back." });
   }
 
   step(controls: Controls, trigger: Trigger = noTrigger()): void {

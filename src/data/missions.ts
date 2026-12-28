@@ -67,7 +67,7 @@ export const missions: Mission[] = [
     start: { x: 9300, y: 1100, z: 9500, heading: 0 },
     rival: {
       name: 'FROST', hint: 'Shoot down both trainees within 45 seconds.', radio: 'One more, white wings. That is FROST! He only comes for good pilots.', colour: 0xe6eef2,
-      earned: (w) => w.stageTimes[0] <= 45, style: { style: 'slash', trick: 'charge', turn: 0.85, thrust: 1.5, moves: ['climb', 'cloud'], counter: 1, patience: 99, shotAngle: -1 },
+      earned: (w) => w.stageTimes[0] <= 45, style: { style: 'slash', floor: 180, trick: 'charge', turn: 0.85, thrust: 1.5, moves: ['climb', 'cloud'], counter: 1, patience: 99, shotAngle: -1 },
     },
     stages: [
       { goal: 'Shoot down the KITEs', radio: 'Two contacts ahead. Trainees, by the look of them.', spawn: ['kite', 'kite'] },
@@ -133,7 +133,7 @@ export const missions: Mission[] = [
     station: { x: canyonX(-7300) + 800, z: -7300 },
     rival: {
       name: 'NEEDLE', hint: 'Fly under a bridge in the canyon.', radio: 'Did you see that? He followed you under the bridge. NEEDLE is here!', colour: 0x3f9a8c,
-      earned: (w) => w.underBridge, style: { thrust: 1.35, turn: 0.98, moves: ['dive', 'break', 'scissors'] },
+      earned: (w) => w.underBridge, style: { floor: 40, thrust: 1.35, turn: 0.98, moves: ['dive', 'break', 'scissors'] },
     },
     stages: [
       { goal: 'Stop the cruise missiles', radio: 'Three cruise missiles ahead, down in the canyon! Get in behind them!', spawn: ['dart', 'dart', 'dart'], run: 7600 },

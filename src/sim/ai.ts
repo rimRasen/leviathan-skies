@@ -3,6 +3,8 @@ import { leadPoint, noTrigger, type Combat, type Fighter, type Trigger } from '.
 import { add, clamp, cross, dot, forwardOf, length, normalize, scale, sub, vec, type Vec3 } from './math';
 import { neutralControls, type Controls } from './pilot';
 import { clouds } from './clouds';
+import { maxTurnRate } from './flight';
+import { LOW_TARGET, SAFE_FLOOR, heightOver, steerClear } from './lowfly';
 import { AREA_HALF, terrainHeight, underground } from './terrain';
 
 // Every pilot but the player. They produce the same Controls a player does, so they obey the same physics.
@@ -23,10 +25,13 @@ export interface Mind {
   commit: number; // seconds left of pressing an attack whatever the angle
   breakWait: number; // seconds until it can make another hard break
   aimed: number; // LANCER: seconds it has had its target lined up
+  /** Following someone low: whether it is, seconds until it looks at the ground again, and the way round it found (null: the way it wants is clear). */
+  low: boolean; look: number; way: Vec3 | null;
 }
-export const newMind = (): Mind => ({
+/** `look`: seconds until its first look at the ground, so that not everyone looks in the same step. */
+export const newMind = (look = 0): Mind => ({
   mood: 'formation', time: 0, trickWait: 0, think: 0, aim: vec(0, 0, -1), missileWait: 6, judged: null, breaks: false, side: 1, leader: null, slot: vec(),
-  move: 'break', moves: 0, cloud: null, high: 0, circling: 0, commit: 0, breakWait: 0, aimed: 0,
+  move: 'break', moves: 0, cloud: null, high: 0, circling: 0, commit: 0, breakWait: 0, aimed: 0, low: false, look, way: null,
 });
 
 const setMood = (m: Mind, mood: Mood): void => { if (m.mood !== mood) { m.mood = mood; m.time = 0; } };
@@ -282,9 +287,18 @@ export function decide(f: Fighter, type: PilotType, combat: Combat, dt: number):
   }
   c.aim = combat.hull?.wayRound(jet.pos, jet.path, jet.speed, [0.6, 1.4, 2.4, 3.4]) ?? c.aim;
   // Staying out of the ground beats everything else.
-  for (const s of [0.8, 2, 3.5]) {
+  if (f.team === 1 && type.floor < SAFE_FLOOR && combat.level.low) {
+    // These pilots follow you down and look for a way round the hills. Ten looks a second.
+    if ((m.look -= dt) <= 0) {
+      m.look = 0.1;
+      m.low = (m.mood === 'attack' && !!foe && !isGround(foe.kind) && heightOver(foe.jet.pos) < LOW_TARGET) || (m.mood === 'defend' && m.move === 'dive');
+      const rate = 0.6 * maxTurnRate(jet.speed, combat.flight) * type.turn * combat.level.turn, way = steerClear(jet, c.aim, m.way, m.low ? type.floor : SAFE_FLOOR, rate);
+      m.way = way === c.aim ? null : way;
+    }
+    if (m.way) c.aim = m.way;
+  } else for (const s of [0.8, 2, 3.5]) {
     const p = add(jet.pos, scale(jet.path, jet.speed * s));
-    const room = f.team === 0 || (m.mood === 'defend' && m.move === 'dive') ? 90 : 180;
+    const room = f.team === 0 || (m.mood === 'defend' && m.move === 'dive') ? 90 : SAFE_FLOOR;
     if (p.y < room || underground(p.x, p.y - room, p.z)) { c.aim = normalize(vec(nose.x, clamp(1.6 - s * 0.3, 0.5, 1.4), nose.z)); break; }
   }
   if (jet.pos.y > 7000) c.aim = normalize(vec(m.aim.x, -0.3, m.aim.z));

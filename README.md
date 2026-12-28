@@ -111,6 +111,7 @@ The player said fights felt samey because enemies always flew straight at them. 
 | ACE + JACKAL | 13%, 5% | 16%, 32% |
 | 2 BOLT | 30%, 17% | 6%, 30% |
 
+- **Low flying:** `floor` in `pilotTypes` is how low a pilot follows you; at 180 it stays up and only hops over hills. The others look 4 s ahead ten times a second and take the nearest clear way, turning before climbing (`steerClear` in `src/sim/lowfly.ts`). `low` in `levels` turns this off for Cadet. An enemy that hits the ground while attacking you counts as your kill.
 - **Attacking:** a pilot in front of its target passes wide, over or under, then comes round behind (`swing` in `ai.ts`). `shotAngle` in `pilotTypes` says from how far round it may fire a missile. BOLTs still charge on purpose.
 - **Defending:** a pilot being lined up on picks a move from its `moves` list (break, climb, dive, scissors, cloud), never the same twice running. After up to three moves it gives an opening, attacks, or with chance `counter` turns on its hunter for 6 seconds.
 - **Arrival:** waves after the first come from any side except directly behind, on a crossing course.
@@ -162,7 +163,8 @@ With 19 enemy jets: rules 0.1 ms a step, drawing calls 1.7 ms a frame (worst 12.
 - `src/render/mood.ts` holds one table of numbers per sky (sun position, light, sky, haze, clouds, sea, smoke), plus rain and lightning. Change a look there.
 - `air` in `atmosphere.ts` is one shared number array that every shader reads, so changing the sky rebuilds nothing.
 - Looks only: `src/sim` never reads `sky`. Enemies see and lock the same in every weather.
-- Lightning never flashes more than once in five seconds, and doesn't light up the scene if the system asks for reduced motion (the bolt itself still shows).
+- Lightning never flashes more than once in five seconds, and doesn't light up the scene when Flashes is set to Reduced (the bolt itself still shows).
+- **Comfort settings** (start and pause screens): Camera shake, View widens with speed, Flashes. If the system asks for reduced motion they start calmer (`calmFeel` in `src/data/tuning.ts`); the player's own choice wins.
 
 ## Harder dogfights, cockpit and towns (2026-12-26)
 - **Difficulty** (`levels` in `src/data/tuning.ts`): Cadet, Pilot (default), Ace. It changes how often enemies dodge, how many attack at once, the gap between their missiles, how hard they turn and how much they hurt.

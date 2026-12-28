@@ -130,8 +130,8 @@ export class Boss {
       const d = this.local(add(pos, sub(scale(path, speed * s), scale(this.path, this.design.speed * s))));
       const b = this.design.keepOut.find((o) => within(d, o));
       if (!b) continue;
-      // Out through the nearest side, but not through the ends: those are too far.
-      const ways: [number, Vec3][] = [[b.max.x - d.x, vec(1, 0, 0)], [d.x - b.min.x, vec(-1, 0, 0)], [b.max.y - d.y, vec(0, 1, 0)], [d.y - b.min.y, vec(0, -1, 0)]];
+      // Out through the nearest side, but not through the ends: those are too far. Rarely downwards: the hills are there.
+      const ways: [number, Vec3][] = [[b.max.x - d.x, vec(1, 0, 0)], [d.x - b.min.x, vec(-1, 0, 0)], [b.max.y - d.y, vec(0, 1, 0)], [(d.y - b.min.y) * 3, vec(0, -1, 0)]];
       const out = ways.reduce((x, y) => (y[0] < x[0] ? y : x))[1];
       return normalize(add(path, scale(rotate(this.rot, out), 1.6)));
     }

@@ -68,7 +68,8 @@ export class Storm {
   private rain: THREE.LineSegments;
   private bolt = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xe6ecff, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
   private wait = 4; private age = 9;
-  private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** The bolt still shows, but doesn't light up the scene. */
+  calm = false;
   on = false;
   /** 0-1: how brightly lightning lights everything right now. */
   flash = 0;

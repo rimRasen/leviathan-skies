@@ -3,13 +3,14 @@ import { REGION_NAMES, regionName, type Region } from '../sim/regions';
 import * as THREE from 'three';
 import { arms, groundRules, groundTypes, type GroundKind, groupRules, isGround, targetInfo } from '../data/tuning';
 import { leadPoint } from '../sim/combat';
-import type { World } from '../sim/world';
+import type { Speaker, World } from '../sim/world';
 import { groundAt } from '../sim/world';
 import { DEG, forwardOf, rightOf, type Vec3 } from '../sim/math';
 import type { Input } from '../input/input';
 
 const GREEN = '#a8ffc6', RED = '#ff6355', AMBER = '#ffb454', SHADE = 'rgba(0,14,16,.8)', PLATE = 'rgba(4,16,20,.42)';
 const FRIEND = '#8fd0ff';
+const VOICES: Record<Speaker, string> = { ROOK: FRIEND, COMMAND: '#ffe08a' };
 
 const threatRange = (k: GroundKind): number => ({ missiles: groundRules.samRange, guns: groundRules.flakRange, none: 0 })[groundTypes[k].fires ?? 'none'];
 
@@ -24,6 +25,7 @@ export class Hud {
   private killed = false;
   private hurtUntil = 0;
   private radio = '';
+  private speaker: Speaker = 'ROOK';
   private radioUntil = 0;
   private banner = '';
   private bannerUntil = 0;
@@ -163,7 +165,7 @@ export class Hud {
       this.hitAt.set(e.pos.x, e.pos.y, e.pos.z); this.killed = e.type === 'destroyed'; this.hitUntil = world.time + (this.killed ? 0.7 : 0.25);
     }
     if (e.type === 'hit' && e.on === world.player) this.hurtUntil = world.time + 0.4;
-    if (e.type === 'radio') { this.radio = e.text; this.radioUntil = world.time + 3; }
+    if (e.type === 'radio') { this.radio = e.text; this.speaker = e.who; this.radioUntil = world.time + 3; }
     else if (e.type === 'cleared') { this.banner = world.mission ? 'STAGE CLEARED' : `WAVE ${world.wave} CLEARED`; this.bannerUntil = world.time + 3; }
     else if (e.type === 'stage') { this.banner = e.goal.toUpperCase(); this.bannerUntil = world.time + 5; }
     else if (e.type === 'ring') { if (e.done < e.of) say(`RING ${e.done} OF ${e.of}`); }
@@ -356,7 +358,7 @@ export class Hud {
     }
     if (world.wave) this.text(`WAVE ${world.wave}   ${world.enemies().length} LEFT   SCORE ${world.score}`, w - 28, 24, 14, GREEN, 'right');
     if (world.time < this.bannerUntil) this.text(this.banner, w / 2, h * 0.14, 27, GREEN, 'center');
-    if (world.time < this.radioUntil) this.text(`ROOK: ${this.radio}`, w / 2, h * (this.cockpit ? 0.66 : 0.88), 18, FRIEND, 'center');
+    if (world.time < this.radioUntil) this.text(`${this.speaker}: ${this.radio}`, w / 2, h * (this.cockpit ? 0.66 : 0.88), 18, VOICES[this.speaker], 'center');
 
     const threat = world.combat.threats(me)[0];
     if (threat) {

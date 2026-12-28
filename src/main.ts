@@ -210,8 +210,8 @@ function onAction(a: Action): void {
   }
 }
 
-const settings = ['expert', 'highGTypeB', 'invertMouse', 'invertKeys', 'invertPad', 'lowGraphics', 'fullscreen'] as const;
-const sliders = ['mousePitchSensitivity', 'mouseTurnStrength', 'volume', 'music'] as const;
+const settings = ['expert', 'highGTypeB', 'invertMouse', 'invertKeys', 'invertPad', 'lowGraphics', 'fullscreen', 'flashes'] as const;
+const sliders = ['mousePitchSensitivity', 'mouseTurnStrength', 'volume', 'music', 'shake', 'speedFov'] as const;
 const levelPick = $<HTMLSelectElement>('level');
 levelPick.append(...Object.entries(levels).map(([id, l]) => new Option(l.label, id)));
 levelPick.addEventListener('change', () => { tuning.feel.level = levelPick.value as LevelName; showSettings(); levelPick.blur(); });
@@ -397,6 +397,7 @@ function frame(now: number): void {
   cloudView.update(eye, camera.getWorldDirection(looking));
   plumes.update(eye, world.time);
   ringView.update(world);
+  storm.calm = fight.calm = !tuning.feel.flashes;
   storm.update(eye, looking, velocity, world.time, paused ? 0 : dt, tuning.feel.lowGraphics, (far, side) => sound.thunder(far, side));
   soft.intensity = looks[sky ?? 'noon'].fill * (1 + storm.flash * 0.9);
   shared.uTime.value = world.time;

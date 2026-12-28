@@ -164,7 +164,7 @@ it('other pilots go round the hull, not into it', () => {
   const w = fresh(true); let hull = 0, flights = 0, near = 0;
   while (w.stage < 0) w.step(still);
   const b = w.boss!, ids = new Set<number>();
-  for (let i = 0; i < 120 * 240; i++) {
+  for (let i = 0; i < 120 * 400; i++) {
     // You circle close over and beside it, so the fight stays around the hull.
     const a = i / 120 / 6, p = w.player;
     p.hp = 100;
