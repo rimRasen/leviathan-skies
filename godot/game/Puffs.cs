@@ -7,7 +7,7 @@ namespace Leviathan.Game;
 /// <summary>Smoke, fire and sparks: one pool of soft balls, drawn in one go, furthest first. Positions are map positions, so they stay put when the scene's origin moves.</summary>
 public sealed partial class Puffs : MultiMeshInstance3D
 {
-    public static readonly Color White = new("e9ebee"), Dark = new("2b2928"), Smoke = new("8b8784"), Fire = new("ff7a1f"), Hot = new("ffdf9a"), Gold = new("ffc83d"), Vapour = new("ffffff");
+    public static readonly Color White = new("e9ebee"), Dark = new("2b2928"), Smoke = new("8b8784"), Fire = new("ff7a1f"), Hot = new("ffdf9a"), Gold = new("ffc83d"), Vapour = new("ffffff"), Dust = new("a8977a");
     private const int Most = 5000, Stride = 20; // numbers per puff: place, colour, custom
     private struct Puff { public Vec At, Vel; public double Age, Life, From, To; public Color A, B; public float Turn, Strength, FireA, FireB, Slow; public bool On; }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
@@ -14,15 +15,16 @@ public partial class Main : Node3D
     private World world = null!; private Seat Me => world.Seats[0];
     private Orders[] orders = [new()]; private Autoplay? autopilot; private Task? making; private Photos? photos;
     private double left, resultWait, shownAt; private double slowFor; private int warm, slowFrames, slowTimes; private bool demo, paused, trying; private Vec seen; private Quaternion facing = Quaternion.Identity;
-    private bool Flying => !demo && !paused;
+    private bool Flying => !demo && !paused; private Mission Chosen => Mission.All[settings.Mission]; private Towns towns = null!;
 
     public override void _Ready()
     {
         string[] args = OS.GetCmdlineUserArgs(); if (args.FirstOrDefault(a => a.StartsWith("photos=")) is { } list) { photos = new(list[7..]); settings.Fullscreen = false; }
         var font = GD.Load<Font>("res://assets/barlow-600.woff2"); Keys.Register(); keys = new(settings); GetTree().AutoAcceptQuit = false;
         var front = new CanvasLayer(); AddChild(front); front.AddChild(hud = new(settings, font) { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore }); hud.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect); front.AddChild(menu = new(settings, font));
-        menu.Fly = Fly; menu.Continue = () => Pause(false); menu.Quit = Leave; menu.Changed = Apply;
-        if (args.Contains("tryout")) { trying = true; settings.Fullscreen = false; AddChild(new Tryout(() => making != null || warm > 0 ? "loading" : menu.Open ? $"menu {menu.Now}" : $"flying, {Me.Jet.Speed:0} m/s, {Me.Jet.Pos.Y:0} m, {Me.Fighter.Ammo} rounds, {Me.Fighter.Missiles} missiles, stage {world.StageNumber}, {Engine.GetFramesPerSecond():0} frames a second")); }
+        menu.Fly = Fly; menu.Continue = () => Pause(false); menu.Quit = Leave; menu.Picked = () => { Home(); warm = 1; }; menu.Changed = Apply;
+        if (args.FirstOrDefault(a => a.StartsWith("mission=")) is { } pick) settings.Mission = Array.FindIndex(Mission.All, m => m.Id == pick[8..]);
+        if (args.Contains("tryout")) { trying = true; settings.Fullscreen = false; AddChild(new Tryout(() => making != null || warm > 0 ? "loading" : menu.Open ? $"menu {menu.Now}" : $"flying, {Me.Jet.Speed:0} m/s, {Me.Jet.Pos.Y:0} m, {Me.Fighter.Ammo} rounds, {Me.Fighter.Missiles} missiles, {world.Mission.Name} stage {world.StageNumber}{(world.Convoy is { } c ? $", trucks {c.Order}" : "")}, {Engine.GetFramesPerSecond():0} frames a second")); }
         Window(); menu.Loading("Making clouds and sounds", 0.05f);
         making = Task.WhenAll(Task.Run(Pictures.Make), Task.Run(Sound.Make));
     }
@@ -30,19 +32,19 @@ public partial class Main : Node3D
     private void Build()
     {
         var look = Look.Dawn; var land = new LandMap(look);
-        AddChild(heavens = new(look)); AddChild(ground = new(land)); AddChild(trees = new(land)); AddChild(fight = new(look)); AddChild(sound = new());
+        AddChild(heavens = new(look)); AddChild(ground = new(land)); AddChild(trees = new(land)); AddChild(towns = new()); AddChild(fight = new(look)); AddChild(sound = new());
         AddChild(camera = new() { Near = 1, Far = 60000, Fov = 60 }); chase = new(camera, settings); Apply(); Home();
         warm = 1;
     }
-    private void Home() { demo = true; paused = false; Begin(new(Mission.Drover, [PlayerJet.All[settings.Jet]])); autopilot = new(world); menu.Show(Menu.Page.Home); hud.Visible = false; }
+    private void Home() { demo = true; paused = false; Begin(new(Chosen, [PlayerJet.All[settings.Jet]])); autopilot = new(world); menu.Show(Menu.Page.Home); hud.Visible = false; }
     private void Begin(World next)
     {
         world = next; orders = new Orders[world.Seats.Count]; left = resultWait = 0; world.Combat.Level = Level.All[settings.Level]; autopilot = null;
-        fight.Show(world); chase.Reset(); hud.Reset(); keys.Reset(); seen = Me.Jet.Pos; facing = Me.Jet.Rot.Godot();
+        fight.Show(world); chase.Reset(); hud.Reset(); hud.Hints = !demo && !settings.Learned && next.Mission == Mission.FirstLight ? new() : null; keys.Reset(); seen = Me.Jet.Pos; facing = Me.Jet.Rot.Godot();
     }
     private void Fly()
     {
-        demo = paused = false; Begin(new(Mission.Drover, [PlayerJet.All[settings.Jet]])); menu.Close(); hud.Visible = true; warm = 1; Input.MouseMode = Input.MouseModeEnum.Captured;
+        demo = paused = false; Begin(new(Chosen, [PlayerJet.All[settings.Jet]])); menu.Close(); hud.Visible = true; warm = 1; Input.MouseMode = Input.MouseModeEnum.Captured;
     }
     private void Pause(bool on)
     {
@@ -52,8 +54,10 @@ public partial class Main : Node3D
     }
     private void ShowResult()
     {
-        var r = world.Result!; bool best = r.Score > settings.Best;
-        if (best) { settings.Best = (int)r.Score; settings.BestRank = r.Rank.ToString(); settings.Save(); }
+        var r = world.Result!; string id = world.Mission.Id; bool best = !r.Lost && r.Score > (settings.Bests.GetValueOrDefault(id)?.Score ?? 0);
+        if (best) settings.Bests[id] = new((int)r.Score, r.Rank.ToString());
+        if (world.Mission == Mission.FirstLight) settings.Learned = true;
+        settings.Save();
         menu.Last = r; menu.Best = best; shownAt = Time.GetTicksMsec(); demo = true; autopilot = new(world); hud.Visible = false; Input.MouseMode = Input.MouseModeEnum.Visible; menu.Show(Menu.Page.Result);
     }
     private void Leave() { settings.Save(); GetTree().Quit(); }
@@ -69,7 +73,7 @@ public partial class Main : Node3D
         heavens.Steps = q switch { Quality.High => 72, Quality.Medium => 48, _ => 30 }; ground.Detail = photos != null && OS.GetEnvironment("FAST") == "1" ? 1.1 : q switch { Quality.High => 2.2, Quality.Medium => 1.7, _ => 1.3 }; heavens.Air.SsaoEnabled = q != Quality.Low;
         heavens.Sun.DirectionalShadowMaxDistance = q == Quality.Low ? 2500 : 5000; RenderingServer.DirectionalShadowAtlasSetSize(q == Quality.High ? 4096 : 2048, true);
         fight.Calm = !settings.Flashes; if (demo) world.Combat.Level = Level.All[settings.Level];
-        if (demo && menu.Now == Menu.Page.Home && Me.Own != PlayerJet.All[settings.Jet] && world.Steps < 1200) { Begin(new(Mission.Drover, [PlayerJet.All[settings.Jet]])); autopilot = new(world); }
+        if (demo && menu.Now == Menu.Page.Home && Me.Own != PlayerJet.All[settings.Jet] && world.Steps < 1200) { Begin(new(Chosen, [PlayerJet.All[settings.Jet]])); autopilot = new(world); }
     }
 
     public override void _Notification(int what)
@@ -83,7 +87,10 @@ public partial class Main : Node3D
         if (e.IsActionPressed("pause")) { if (paused) { if (menu.Now == Menu.Page.Paused) Pause(false); else menu.Show(Menu.Page.Paused); } else if (demo) { if (menu.Now is Menu.Page.Settings or Menu.Page.Controls) menu.Show(world.Result != null ? Menu.Page.Result : Menu.Page.Home); } else Pause(true); GetViewport().SetInputAsHandled(); return; }
         if (!Flying) return;
         keys.On(e);
-        if (e.IsActionPressed("again")) Fly();
+        // On a gamepad, holding the target button turns the wingman's orders into the convoy's.
+        bool trucks = world.Convoy != null && e is InputEventJoypadButton && Input.IsActionPressed("target");
+        if (e.IsActionPressed("convoy_run") || trucks && e.IsActionPressed("order_missiles")) world.TellConvoy(Me, ConvoyOrder.Run); else if (e.IsActionPressed("convoy_stop") || trucks && e.IsActionPressed("order_cover")) world.TellConvoy(Me, ConvoyOrder.Stop); else if (e.IsActionPressed("convoy_hide") || trucks && e.IsActionPressed("order_free")) world.TellConvoy(Me, ConvoyOrder.Hide);
+        else if (e.IsActionPressed("again")) Fly();
         else if (e.IsActionPressed("view")) { settings.NoseView = !settings.NoseView; settings.Save(); chase.Reset(); }
         else if (e.IsActionPressed("weapon")) world.SwitchWeapon(Me, 1); else if (e.IsActionPressed("weapon_back")) world.SwitchWeapon(Me, -1);
         else if (e.IsActionPressed("order_focus")) world.GiveOrder(Me, Order.Focus); else if (e.IsActionPressed("order_free")) world.GiveOrder(Me, Order.Free); else if (e.IsActionPressed("order_cover")) world.GiveOrder(Me, Order.Cover);
@@ -152,12 +159,13 @@ public partial class Main : Node3D
         var jet = Me.Jet; bool down = Me.Down > 0; Vec at = seen.Lerp(jet.Pos, alpha); var rot = facing.Slerp(jet.Rot.Godot(), (float)alpha); Vec? focus = null;
         if (Flying && keys.Focus && Me.Fighter.Target is { } t && fight.At.TryGetValue(t.Id, out var there)) focus = there;
         if (watch is { } w) chase.Watch(w.From, w.To, w.Fov);
-        else if (demo) chase.Orbit(world.Boss?.Pos ?? at, world.Time, 1250, 330);
+        else if (demo && world.Boss == null && world.Convoy is { Trucks.Count: > 0 } c) chase.Orbit(c.Trucks[c.Trucks.Count / 2].Jet.Pos, world.Time, 150, 42);
+        else if (demo) chase.Orbit(world.Boss?.Pos ?? at, world.Time, world.Boss != null ? 1250 : 34, world.Boss != null ? 330 : 7);
         else chase.Update(at, rot, jet, keys.Look, world.Time, (float)dt, down, focus);
         Space.Follow(chase.Eye); chase.Place();
-        ground.Update(chase.Eye, warm > 0 || photos != null ? 40 : 3); trees.Update(chase.Eye, warm > 0 || photos != null ? 40 : 2); heavens.Update(camera.Position);
+        ground.Update(chase.Eye, warm > 0 || photos != null ? 40 : 3); towns.Update(); trees.Update(chase.Eye, warm > 0 || photos != null ? 40 : 2); heavens.Update(camera.Position);
         fight.Update(alpha, dt, chase.Eye, down || demo ? Vec.Zero : jet.Path * jet.Speed, 1, settings.NoseView && !demo && watch == null ? Me.Fighter : null);
-        if (hud.Visible) hud.Show(world, Me, camera, fight.At, at, keys.Autopilot);
+        hud.Pad = keys.Pad; if (hud.Visible) hud.Show(world, Me, camera, fight.At, at, keys.Autopilot);
     }
 
     /// <summary>Takes pictures of the game for checking how it looks, without anyone at the controls: `-- photos=chase@40,side,tunnel`. They are saved in the folder OUT.</summary>
@@ -170,15 +178,25 @@ public partial class Main : Node3D
         private void Set(Main m, string name)
         {
             string[] a = name.Split('@'); double at = a.Length > 1 ? double.Parse(a[1]) : 0; watch = null;
+            m.settings.Mission = a[0] is "first" or "trainee" or "frost" or "menu1" ? 0 : a[0] is "market" or "road" or "bombs" or "town" or "block" or "menu2" ? 1 : 2; if (a[0].StartsWith("menu")) a[0] = "menu";
             if (a[0] is "menu" or "settings" or "controls") { m.Home(); Run(m, Math.Max(1, at)); if (a[0] != "menu") m.menu.Show(a[0] == "settings" ? Menu.Page.Settings : Menu.Page.Controls); m.menu.Loading("", 1); return; }
-            m.demo = false; m.menu.Close(); m.menu.Loading("", 1); m.menu.Close(); m.settings.NoseView = a[0] == "nose"; m.Begin(new(Mission.Drover, [PlayerJet.All[m.settings.Jet]])); m.hud.Visible = a[0] is "chase" or "nose" or "tunnel" or "approach" or "fire"; m.orders[0] = still;
-            var w = m.world; var b = w.Boss!; var me = m.Me.Fighter;
+            m.demo = false; m.menu.Close(); m.menu.Loading("", 1); m.menu.Close(); m.settings.NoseView = a[0] == "nose"; m.Begin(new(m.Chosen, [PlayerJet.All[m.settings.Jet]])); m.hud.Visible = a[0] is "chase" or "nose" or "first" or "market" or "tunnel" or "approach" or "fire"; m.orders[0] = still;
+            var w = m.world; var b = w.Boss!; var cv = w.Convoy!; var me = m.Me.Fighter;
             void Away() { me.Hp = 100; me.Jet.Pos = b.Pos + new Vec(0, 2500, 0); }
             void Reach(int stage) { while (w.StageNumber < stage) { foreach (var f in w.Needed().ToList()) w.Combat.Destroy(f, me); Away(); m.StepOnce(); } }
             void PlaceMe(double z, double speed) { me.Jet = new Jet(b.Place(new(0, 0, z)), Math.Atan2(b.Path.X, -b.Path.Z), speed); m.seen = me.Jet.Pos; m.facing = me.Jet.Rot.Godot(); m.chase.Reset(); m.orders[0].Controls.Throttle = 0.5; }
             switch (a[0])
             {
-                case "chase" or "nose": m.autopilot = new(w); while (w.Time < at - 5) m.StepOnce(); Run(m, 5); break;
+                case "trainee" or "frost": // one of them, from close by
+                    if (a[0] == "frost") while (!w.Combat.Fighters.Exists(f => f.Name != null)) { foreach (var f in w.Needed().ToList()) w.Combat.Destroy(f, me); m.StepOnce(); }
+                    else while (w.Needed().Count == 0) m.StepOnce();
+                    Run(m, 2, () => me.Hp = 100); var who = w.Enemies.First(f => a[0] == "frost" ? f.Name != null : true).Jet; watch = (who.Pos + who.Path * 26 + who.Path.Cross(Vec.Up) * 14 + new Vec(0, 5, 0), who.Pos, 45); break;
+                case "road" or "bombs" or "town" or "block": // the convoy from beside the road
+                    m.autopilot = a[0] == "bombs" ? new(w) { Orders = false } : null; if (a[0] == "bombs") { while (w.Combat.Bombs.Count == 0 && w.Time < 400) { me.Hp = 100; m.StepOnce(); } m.autopilot = null; }
+                    if (a[0] == "block") { while (w.StageNumber < 2) { foreach (var f in w.Needed().ToList()) w.Combat.Destroy(f, me); me.Hp = 100; m.StepOnce(); } }
+                    Run(m, a[0] == "bombs" ? 13.2 : Math.Max(2, at), () => me.Hp = 100); var (mid, way) = cv.Road.Place(a[0] == "block" ? 8340 : a[0] == "town" ? 0 : cv.Front - 60); Vec beside = way.Cross(Vec.Up);
+                    watch = a[0] switch { "road" => (mid + way * 45 + beside * 26 + new Vec(0, 13, 0), mid + new Vec(0, 2, 0), 50), "town" => (mid + way * 420 + beside * 160 + new Vec(0, 130, 0), mid, 60), "block" => (mid - way * 130 + beside * 60 + new Vec(0, 45, 0), mid, 55), _ => (mid - way * 330 + beside * 190 + new Vec(0, 120, 0), mid - way * 60, 60) }; break;
+                case "chase" or "nose" or "first" or "market": m.autopilot = new(w); while (w.Time < at - 5) m.StepOnce(); Run(m, 5); break;
                 case "low": // along a valley, trees and all
                     var at0 = new Vec(-9000, 0, -3000); me.Jet = new Jet(at0 with { Y = Land.Surface(at0.X, at0.Z) + 90 }, 0.6, 220); m.seen = me.Jet.Pos; m.facing = me.Jet.Rot.Godot(); m.chase.Reset(); m.chase.Update(m.seen, m.facing, me.Jet, Vector2.Zero, 0, 0.1f, false, null); m.hud.Visible = true; break;
                 case "side": Run(m, 20, Away); watch = (b.Place(new(-950, 160, -500)), b.Place(new(0, 0, -40)), 60); break;

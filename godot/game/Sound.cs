@@ -194,6 +194,8 @@ public sealed partial class Sound : Node
             case Hit h: if (h.Missile) Boom(Away(h.Pos), Side(h.Pos)); if (h.By == f) Play(h.Missile ? "missile hit" : "hit", 0.5f); else if (h.On == f) Play("hurt", h.Missile ? 1 : 0.5f); break;
             case Sim.Destroyed d: Boom(Away(d.Pos), Side(d.Pos)); if (d.By == f) Play("kill", 0.7f); break;
             case Crashed c: Boom(Away(c.Pos)); break;
+            case BombBurst burst: Boom(Away(burst.Pos) * 0.7, Side(burst.Pos)); break;
+            case GotHome or Recognised: Play("pick", 0.6f); break;
             case Struck s: Boom(Away(s.Pos), Side(s.Pos)); break;
             case DoorsMove d: Play(d.Open ? "doors open" : "doors shut", (float)Math.Max(0.08, 0.7 - boss / 9000)); break;
             case Ignited: Boom(boss / 3); break;

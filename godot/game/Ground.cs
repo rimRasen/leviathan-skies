@@ -17,7 +17,7 @@ public sealed partial class Ground : Node3D
     private static readonly int Busy = Math.Clamp(System.Environment.ProcessorCount - 2, 2, 6);
 
     private sealed class Tile { public MeshInstance3D? Mesh; public Texture2Drd? Lean; public required double X, Z; public required int Size; public int Used; public bool Asked, Shown; }
-    private sealed record Shape(Tile Tile, Vector3[] Points, Vector2[] Cover, int[] Index);
+    private sealed record Shape(Tile Tile, Vector3[] Points, Vector2[] Cover, Vector2[] Road, int[] Index);
 
     private readonly Dictionary<(double, double, int), Tile> tiles = [];
     private readonly List<Tile> wanted = [];
@@ -31,6 +31,7 @@ public sealed partial class Ground : Node3D
     {
         this.land = land;
         material.SetShaderParameter("land_light_map", land.Light); material.SetShaderParameter("cloud_shadow_map", Pictures.CloudShadow); material.SetShaderParameter("noise", Pictures.Noise); material.SetShaderParameter("region_map", Pictures.Region);
+        material.SetShaderParameter("road_end", (float)Road.Market.Length);
         foreach (var (name, file) in new[] { ("meadow", "meadow"), ("rock_map", "rock"), ("scree_map", "scree"), ("canopy", "canopy") }) material.SetShaderParameter(name, GD.Load<Texture2D>($"res://assets/{file}.webp"));
     }
 
@@ -93,14 +94,17 @@ public sealed partial class Ground : Node3D
             Regions.Shares(wx, wz, r); double forest = Land.Forest(wx, wz, r);
             cover[j * n + i] = new((float)forest, (float)Land.Farm(wx, wz, forest, r));
         }
+        // How far each point is from a road, for the shader to draw it. Far from any road all points say so.
+        var road = new Vector2[points.Length]; Array.Fill(road, new(9999, -9999));
+        if (Math.Abs(Road.Market.Nearest(t.X, t.Z).Side) < t.Size * 0.71 + 40) for (int k = 0; k < n * n; k++) { var (side, along) = Road.Market.Nearest(t.X + points[k].X, t.Z + points[k].Z); road[k] = new((float)side, (float)along); }
         // Skirts hang down from the edges and hide gaps between detail levels.
         float drop = (float)step * 1.5f + 10;
         for (int e = 0; e < 4; e++) for (int i = 0; i < n; i++)
         {
             int from = e switch { 0 => i, 1 => Cells * n + i, 2 => i * n, _ => i * n + Cells }, to = n * n + e * n + i;
-            points[to] = points[from] + new Vector3(0, -drop, 0); cover[to] = cover[from];
+            points[to] = points[from] + new Vector3(0, -drop, 0); cover[to] = cover[from]; road[to] = road[from];
         }
-        return new(t, points, cover, Index(points));
+        return new(t, points, cover, road, Index(points));
     }
     /// <summary>Each cell is cut in two along its flatter diagonal, so that ridges run straight instead of like saw teeth.</summary>
     private static int[] Index(Vector3[] p)
@@ -121,7 +125,7 @@ public sealed partial class Ground : Node3D
         var t = s.Tile; t.Asked = false;
         if (t.Mesh != null) return;
         var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max);
-        a[(int)Mesh.ArrayType.Vertex] = s.Points; a[(int)Mesh.ArrayType.TexUV] = s.Cover; a[(int)Mesh.ArrayType.Index] = s.Index;
+        a[(int)Mesh.ArrayType.Vertex] = s.Points; a[(int)Mesh.ArrayType.TexUV] = s.Cover; a[(int)Mesh.ArrayType.TexUV2] = s.Road; a[(int)Mesh.ArrayType.Index] = s.Index;
         var mesh = new ArrayMesh(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
         t.Lean = land.Lean(t.X, t.Z, t.Size);
         var own = (ShaderMaterial)material.Duplicate(); own.SetShaderParameter("lean_map", t.Lean); own.SetShaderParameter("tile_size", (float)t.Size);

@@ -114,7 +114,7 @@ public sealed record Mission
         Id = "market-day", Name = "Market Day", Region = Region.Green, Par = 380,
         Briefing = "A town in the Heartland is leaving by road: ten trucks, ten kilometres, and the enemy knows. The drivers do what you tell them. Bring home as many as you can.",
         Tip = "Three orders for the trucks. RUN leaves cars behind. STOP makes falling bombs miss, because they are aimed ahead of moving trucks. HIDE sends them under the nearest trees, where nobody finds them.",
-        Convoy = (new Road((-650, 3850), (-950, 3400), (-1700, 2800), (-2000, 2350), (-2600, 1600), (-2600, 1300), (-2900, 700), (-3650, 400), (-4400, 400), (-5150, 700), (-6200, 700), (-7250, 850), (-8000, 1300), (-8900, 1900), (-9500, 1750)), 10),
+        Convoy = (Road.Market, 10),
         Stages =
         [
             new() { Title = "Keep the KITEs off the trucks", Radio = "Trainees, going for the trucks! Get them off the road!", Spawn = [Kind.Kite, Kind.Kite, Kind.Kite], Raids = [Kind.Kite], Goal = new AnyOf(new Destroy(), new Reach(0.4)) },

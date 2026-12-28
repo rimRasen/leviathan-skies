@@ -12,11 +12,13 @@ uniform sampler2D scree_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D canopy : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D lean_map : filter_linear, repeat_disable; // this tile's own
 uniform float tile_size;
+uniform float road_end;
 const vec4 V1[7] = { vec4(9000.0, -16500.0, 5000.0, 2300.0), vec4(-27000.0, 22500.0, 3400.0, 1350.0), vec4(14300.0, -14600.0, 900.0, 270.0), vec4(13300.0, -20100.0, 1150.0, 360.0), vec4(4100.0, -19800.0, 800.0, 230.0), vec4(6300.0, -11700.0, 950.0, 300.0), vec4(15600.0, -17600.0, 650.0, 170.0) };
 const float V2[7] = { 430.0, 300.0, 170.0, 210.0, 150.0, 180.0, 120.0 };
 const mat2 TURN = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
 varying vec2 cover;
 varying vec2 tile;
+varying vec2 road; // metres from its middle, and along it
 varying vec3 at; // in the world
 varying float sunny;
 
@@ -24,6 +26,7 @@ vec4 region_of(vec2 p) { return texture(region_map, p / 82000.0 + 0.5); }
 
 void vertex() {
 	cover = UV;
+	road = UV2;
 	tile = VERTEX.xz / tile_size + 0.5;
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + origin;
 	NORMAL = vec3(0.0, 1.0, 0.0);
@@ -107,7 +110,7 @@ void fragment() {
 	}
 
 	// Forest: a real wood photographed from above (art/ground.py), thinning out into single trees at its edge.
-	float wooded = cover.x + rough * 0.45, wood = 0.0;
+	float off_road = abs(road.x), wooded = cover.x + rough * 0.45 - (1.0 - smoothstep(9.0, 16.0, off_road)), wood = 0.0;
 	if (wooded > 0.3 && h < 1250.0) {
 	vec3 trees = textureGrad(canopy, at.xz / 130.0, gx / 130.0, gy / 130.0).rgb, trees2 = textureGrad(canopy, TURN * at.xz / 470.0, tx / 470.0, ty / 470.0).rgb;
 	wood = (1.0 - burnt) * smoothstep(0.42, 0.52, wooded + (trees.b - 0.5) * 0.22) * (1.0 - smoothstep(820.0, 1080.0, h + rough * 300.0)) * smoothstep(8.0, 16.0, h) * (1.0 - smoothstep(0.75, 1.0, slope));
@@ -160,6 +163,15 @@ void fragment() {
 	push *= 1.0 - snow * 0.82;
 	// Hollows are darker, edges lighter.
 	c *= clamp(1.0 - (lean.a - 0.5) * 1.9, 0.45, 1.3);
+	// The road: tarmac with worn wheel tracks and lines, gravel beside it. Its edge is at least a pixel wide, so it stays a clean line from high up.
+	if (off_road < 60.0 && road.y > 1.0 && road.y < road_end - 1.0) {
+		float px = fwidth(road.x), tar = 1.0 - smoothstep(5.0 - px * 0.5, 5.0 + px * 0.5 + 0.1, off_road), grit = 1.0 - smoothstep(6.0, 9.0 + px, off_road + rough * 3.0);
+		c = mix(c, rgb(150.0, 138.0, 116.0) * (0.6 + g1.b * 0.7), grit * 0.85);
+		vec3 top = rgb(72.0, 72.0, 74.0) * (0.85 + 0.3 * g1.b) * (1.0 - 0.18 * smoothstep(0.7, 0.2, abs(abs(off_road - 2.5) - 0.9)));
+		float line = max(smoothstep(0.16 + px, 0.1, abs(off_road - 4.5)), smoothstep(0.18 + px, 0.1, off_road) * step(0.5, fract(road.y / 9.0))) * (1.0 - smoothstep(0.4, 1.5, px));
+		c = mix(c, mix(top, rgb(214.0, 208.0, 190.0), line * 0.8), tar);
+		push *= 1.0 - max(tar, grit * 0.7);
+	}
 	vec2 land_sky = land_light(at);
 	sunny = land_sky.x;
 	ALBEDO = c;

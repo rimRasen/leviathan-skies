@@ -15,7 +15,15 @@ public sealed record Shape(string File, Color Paint, float Size, float[] Engines
     private static readonly Shape wingman = Kestrel with { Paint = new("6f8fae") };
     private static readonly Shape jackal = new("jet-jackal", new("8a4a44"), 1.05f, [-0.75f, 0.75f], 0.85f, 6.4f, new(5.7f, 0.05f, 4.8f));
     private static readonly Shape courier = new("jet-bolt", new("e9e4d4"), 1.6f, [-0.95f, 0.95f], 1.1f, 9.2f, new(4.2f, 0.05f, 5.4f));
-    public static Shape Of(Kind k) => k switch { Kind.Jackal => jackal, Kind.Courier => courier, _ => wingman };
+    private static readonly Shape kite = new("jet-kite", new("8d8455"), 1, [0], 1.05f, 5.35f, new(4.6f, 0.05f, 1.5f));
+    private static readonly Shape bolt = new("jet-bolt", new("3f4550"), 1.1f, [-0.95f, 0.95f], 1.1f, 9.2f, new(4.2f, 0.05f, 5.4f));
+    private static readonly Shape ace = new("jet-ace", new("c2a23a"), 1.2f, [-1.15f, 1.15f], 1.1f, 7.1f, new(6.8f, 0.05f, 4.4f));
+    private static readonly Shape ox = new("jet-ox", new("5d6b55"), 2.4f, [-5, -2.7f, 2.7f, 5], 0.62f, 2.3f, new(8.5f, 0.05f, 2.1f)) { EngineDown = -0.5f };
+    private static readonly Shape airliner = ox with { Paint = new("eef1f4"), Size = 2.7f };
+    private static readonly Shape frost = ace with { Paint = new("e6eef2") };
+    /// <summary>How far below the middle its engines sit.</summary>
+    public float EngineDown { get; init; } = -0.07f;
+    public static Shape Of(Fighter f) => f.Name == "FROST" ? frost : f.Kind switch { Kind.Jackal => jackal, Kind.Courier => courier, Kind.Kite => kite, Kind.Bolt => bolt, Kind.Ace => ace, Kind.Ox => ox, Kind.Airliner => airliner, _ => wingman };
 }
 
 public sealed partial class JetView : Node3D
@@ -47,9 +55,9 @@ public sealed partial class JetView : Node3D
         foreach (float x in shape.Engines)
         {
             float k = shape.EngineSize * 0.57f; var heat = Models.Glowing(new("ff5a1c"), 0.4f);
-            body.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = k * 0.8f, BottomRadius = k * 0.8f, Height = 0.02f }, MaterialOverride = heat, Position = new(x, -0.07f, shape.EngineEnd - 0.25f), RotationDegrees = new(90, 0, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            body.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = k * 0.8f, BottomRadius = k * 0.8f, Height = 0.02f }, MaterialOverride = heat, Position = new(x, shape.EngineDown, shape.EngineEnd - 0.25f), RotationDegrees = new(90, 0, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             var look = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/flame.gdshader"), RenderPriority = 3 };
-            var flame = new MeshInstance3D { Mesh = flameShape, MaterialOverride = look, Position = new(x, -0.07f, shape.EngineEnd + 0.1f), Scale = new(k, k, 1), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            var flame = new MeshInstance3D { Mesh = flameShape, MaterialOverride = look, Position = new(x, shape.EngineDown, shape.EngineEnd + 0.1f), Scale = new(k, k, 1), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             body.AddChild(flame); flames.Add((flame, look)); heats.Add(heat);
         }
         burner.Position = new(0, 0, shape.EngineEnd + 3); body.AddChild(burner);

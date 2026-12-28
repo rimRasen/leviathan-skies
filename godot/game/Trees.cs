@@ -50,13 +50,14 @@ public sealed partial class Trees : Node3D
     }
     private static Tree[] Grow(int cx, int cz)
     {
-        var dice = new Dice(unchecked((uint)(cx * 73856093) ^ (uint)(cz * 19349663))); var o = new List<Tree>(); Span<double> r = stackalloc double[4];
+        var dice = new Dice(unchecked((uint)(cx * 73856093) ^ (uint)(cz * 19349663))); var o = new List<Tree>(); bool road = Math.Abs(Road.Market.Nearest((cx + 0.5) * Cell, (cz + 0.5) * Cell).Side) < Cell; Span<double> r = stackalloc double[4];
         double mx = (cx + 0.5) * Cell, mz = (cz + 0.5) * Cell;
         for (int i = 0; i < PerCell; i++)
         {
             double x = (cx + dice.Next()) * Cell, z = (cz + dice.Next()) * Cell, luck = dice.Next(), size = 0.72 + dice.Next() * 0.6, chance = dice.Next();
             Regions.Shares(x, z, r); double forest = Land.Forest(x, z, r);
             if (chance > Math.Max(0.05, Math.Max(forest, Math.Max(r[2] * 0.4, r[3] * 0.25)))) continue;
+            if (road && Math.Abs(Road.Market.Nearest(x, z).Side) < 13) continue;
             double h = Land.Height(x, z), ax = (Land.Height(x + 8, z) - h) / 8, az = (Land.Height(x, z + 8) - h) / 8;
             if (h < (r[2] > 0.3 ? 3 : 8) || h > 1000 || Math.Abs(ax) + Math.Abs(az) > 0.75) continue;
             double farm = Land.Farm(x, z, forest, r); o.Add(new(new(x, h, z), (float)size, Choose(r, h, luck, farm)));

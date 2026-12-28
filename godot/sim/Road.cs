@@ -10,6 +10,8 @@ public sealed class Road
     public const double Half = 5;
     private const double Verge = 32, Apart = 34; // where trucks hide: metres beside the road, and between them
     public readonly (double X, double Z)[] Points;
+    /// <summary>The market road through the Heartland, about ten kilometres, from one town to the next.</summary>
+    public static readonly Road Market = new((-650, 3850), (-950, 3400), (-1700, 2800), (-2000, 2350), (-2600, 1600), (-2600, 1300), (-2900, 700), (-3650, 400), (-4400, 400), (-5150, 700), (-6200, 700), (-7250, 850), (-8000, 1300), (-8900, 1900), (-9500, 1750));
     private readonly double[] along;
     public double Length => along[^1];
     /// <summary>Places under trees beside the road, in order.</summary>
@@ -34,6 +36,17 @@ public sealed class Road
             if (Land.Forest(at.X, at.Z, shares) > 0.5) woods.Add((s, side * Verge));
         }
         Woods = [.. woods];
+    }
+    /// <summary>How far a place is from the road's middle, right being positive, and how far along the road that is.</summary>
+    public (double Side, double At) Nearest(double x, double z)
+    {
+        double near = double.PositiveInfinity, side = 0, at = 0;
+        for (int i = 0; i + 1 < Points.Length; i++)
+        {
+            var (a, b) = (Points[i], Points[i + 1]); double dx = b.X - a.X, dz = b.Z - a.Z, l = along[i + 1] - along[i], t = M.Clamp(((x - a.X) * dx + (z - a.Z) * dz) / (l * l), 0, 1), px = x - a.X - dx * t, pz = z - a.Z - dz * t, d = px * px + pz * pz;
+            if (d < near) { near = d; side = dx * pz - dz * px; at = along[i] + l * t; }
+        }
+        return (Math.CopySign(Math.Sqrt(near), side), at);
     }
     /// <summary>The ground at a place on the road or beside it (right is positive), and the way the road runs there.</summary>
     public (Vec Pos, Vec Way) Place(double at, double side = 0)
