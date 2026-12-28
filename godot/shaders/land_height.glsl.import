@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cluh24xsp4kdc"
+path="res://.godot/imported/land_height.glsl-9fba0a2b557b81913e44244f7488652c.res"
+
+[deps]
+
+source_file="res://shaders/land_height.glsl"
+dest_files=["res://.godot/imported/land_height.glsl-9fba0a2b557b81913e44244f7488652c.res"]
+
+[params]
+

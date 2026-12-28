@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dva5yct2dahis"
+path="res://.godot/imported/land_lean.glsl-30b0390dd8fe897304ba9f8969cf0278.res"
+
+[deps]
+
+source_file="res://shaders/land_lean.glsl"
+dest_files=["res://.godot/imported/land_lean.glsl-30b0390dd8fe897304ba9f8969cf0278.res"]
+
+[params]
+
