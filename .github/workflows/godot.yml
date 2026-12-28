@@ -12,7 +12,8 @@ permissions:
   contents: read
 concurrency:
   group: godot-${{ github.ref }}
-  cancel-in-progress: true
+  # On main a newer push waits its turn. Cutting off a run there could leave the release half replaced.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
   GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable
 jobs:
