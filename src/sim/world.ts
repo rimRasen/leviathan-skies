@@ -13,10 +13,12 @@ import { AREA_HALF, SEA_LEVEL, canyonX, terrainHeight } from './terrain';
 
 export const STEP = 1 / 120;
 const RESPAWN_SECONDS = 1.8;
+/** Lost per second inside a burning tunnel: about a second to live. */
+const FIRE_DAMAGE = 90;
 
 /** Who is on the radio: your wingman, or the controller who speaks when the wingman is out. */
 export type Speaker = 'ROOK' | 'COMMAND';
-export type GameEvent = { type: 'crashed'; pos: Vec3 } | { type: 'spawned' } | { type: 'rival'; name: string } | { type: 'wave'; number: number; kinds: AnyKind[] } | { type: 'cleared' } | { type: 'stage'; goal: string } | { type: 'ring'; done: number; of: number } | { type: 'bombed'; pos: Vec3 } | { type: 'bossDown' } | { type: 'bossGone'; pos: Vec3 } | { type: 'done' } | { type: 'radio'; who: Speaker; text: string } | CombatEvent;
+export type GameEvent = { type: 'crashed'; pos: Vec3 } | { type: 'spawned' } | { type: 'rival'; name: string } | { type: 'wave'; number: number; kinds: AnyKind[] } | { type: 'cleared' } | { type: 'stage'; goal: string } | { type: 'ring'; done: number; of: number } | { type: 'bombed'; pos: Vec3 } | { type: 'bossDown' } | { type: 'doors'; open: boolean } | { type: 'ignited' } | { type: 'bossGone'; pos: Vec3 } | { type: 'done' } | { type: 'radio'; who: Speaker; text: string } | CombatEvent;
 
 export interface Result { rank: Rank; score: number; points: number; bonus: number; deaths: number; time: number; kills: number; /** The named ace, if he was shot down. */ rival: string | null }
 
@@ -57,6 +59,10 @@ export class World {
   private stageStart = 0;
   /** Fighters sent out by a leviathan so far. */
   private launched = 0;
+  /** Lines already said about the flight through a leviathan. */
+  private said = new Set<string>();
+  /** In a leviathan's tunnel. */
+  inside = false;
   private doorCall = 0; // what was last said about its doors: 1 open, 2 about to shut
   private radioLater: { text: string; wait: number } | null = null;
   private rivalWait = 0; // seconds the mission still waits for him at the end
@@ -110,6 +116,7 @@ export class World {
     c.fighters = c.fighters.filter((f) => f === this.player || f === this.wingman);
     Object.assign(this, { kills: 0, score: 0, chain: 0, chainTime: 0, wave: 0, cleared: 0, stage: -1, clock: 0, deaths: 0, result: null, station: null, boss: null, failed: null, site: null, active: false, waveWait: 3, stageTimes: [], stageDeaths: [], ringsFlown: 0, underBridge: false, rivalDown: false, rivalDue: null, rivalWait: 45, launched: 0, doorCall: 0 });
     c.goal = c.wanted = c.hull = null;
+    this.said.clear(); this.inside = false;
     this.rings = []; this.ringsDone = 0;
     if (mission?.station) {
       const { x, z } = mission.station;
@@ -273,6 +280,11 @@ export class World {
       if (now.seconds && this.clock - this.stageStart > now.seconds) for (const f of this.needed()) f.left = true;
       if (this.needed().length || (this.nextRing() && !m.stages[this.stage].spawn.length)) return;
       this.ringsDone = this.rings.length;
+      if (now.hull === 'open' && !this.boss!.burning) {
+        this.boss!.ignite();
+        this.events.push({ type: 'ignited' });
+        this.radio(this.inside ? 'The reactors are going up! Fire behind you! Full power, get out!' : 'The reactors are going up! Stay clear of the tunnel!', true);
+      }
       const rival = c.fighters.find((f) => f.callsign && f.alive);
       if (rival && this.stage + 1 === m.stages.length && this.rivalWait > 0) {
         // The job is done, but he is still here. The clock stops while you settle it.
@@ -308,7 +320,7 @@ export class World {
     if (this.boss) {
       if (this.stage > 0) this.boss.lowered = true;
       this.boss.unlocked = stage.hull !== undefined;
-      if (stage.hull === 'burning') { this.boss.burning = true; for (const f of this.enemies()) if (f.mount) c.destroy(f, null); }
+      if (stage.hull === 'burning') { this.boss.ignite(); for (const f of this.enemies()) if (f.mount) c.destroy(f, null); }
     }
     if (stage.launches) group.filter((f) => f.kind === 'bay').forEach((f, i, all) => { f.rails[0] = 5 + (i * stage.launches!.every) / all.length; });
     if (group.length) this.place(group);
@@ -357,8 +369,18 @@ export class World {
     const t = this.boss!.openFor, call = t <= 0 ? 0 : t < 12 ? 2 : 1;
     if (call === this.doorCall || this.stageTime < 7) return; // after the stage's own opening line
     this.doorCall = call;
+    if (call !== 2) this.events.push({ type: 'doors', open: call === 1 });
     if (call === 1) this.radio('Stern doors are opening! Line up behind it and fly straight through!', true);
     if (call === 2) this.radio('Doors are about to shut! Get out, or stay out!', true);
+  }
+  /** The flight through the hull, as seen from the wing. */
+  private tunnelTalk(): void {
+    const t = this.boss?.design.tunnel;
+    if (!t || this.boss!.gone) return;
+    const d = this.boss!.local(this.jet.pos), was = this.inside, once = (key: string, text: string): void => { if (!this.said.has(key)) { this.said.add(key); this.radio(text, true); } };
+    this.inside = Math.abs(d.x) < t.x && Math.abs(d.y) < t.y && d.z < t.stern && d.z > t.bow;
+    if (this.inside && !was && !this.boss!.burning) once('in', "You're inside! Stay in the middle, reactors are in the walls!");
+    if (was && !this.inside && d.z <= t.bow) { if (this.boss!.burning) once('escape', "You're out! I thought we'd lost you!"); else once('through', 'Out of the bow! You flew right through it!'); }
   }
   private fail(why: string): void {
     this.failed = why; this.crashed = 3; this.deaths++;
@@ -380,7 +402,7 @@ export class World {
       for (const f of this.enemies()) if (f.mount) this.combat.destroy(f, null);
       this.events.push({ type: 'bossDown' });
     }
-    this.radio(this.boss ? "It's going down! You did it!" : 'That is all of them. Good flying, let us go home.', true);
+    this.radio(this.boss ? (this.boss.design.breakAt !== undefined ? "Its back is breaking! It's coming down in two!" : "It's going down! You did it!") : 'That is all of them. Good flying, let us go home.', true);
     this.events.push({ type: 'done' });
   }
   /** A new wave or stage brings the wingman, flares and some repairs back. */
@@ -468,7 +490,11 @@ export class World {
         this.chainTime = groupRules.chainSeconds;
         this.score += (e.on.worth ?? targetInfo(e.on.kind!).points) * this.chain;
       }
-      if (e.by === wingman && wingman) this.rook('Splash one!', true);
+      const left = this.enemies().filter((f) => f.kind === e.on.kind).length;
+      if (e.by && e.on.kind === 'reactor' && left === 1) this.radio('One reactor down! One more in the other wall!', true);
+      else if (e.by && e.on.kind === 'bay' && left === 2) this.radio('Two bays shut, two to go!', true);
+      else if (e.by && e.on.kind === 'vent' && left === 3) this.radio('Half the vents are gone. Keep at it!', true);
+      else if (e.by === wingman && wingman) this.rook('Splash one!', true);
       else if (e.by === player) this.radio('Good kill.');
       if (!this.mission && !this.enemies().length && this.cleared !== this.wave) { this.cleared = this.wave; this.events.push({ type: 'cleared' }); }
     } else if (e.type === 'trick') {
@@ -502,6 +528,8 @@ export class World {
       this.events.push(e);
       this.report(e);
     }
+    if (this.boss?.inFire(jet.pos)) { p.hp -= FIRE_DAMAGE * STEP; if (p.hp <= 0) p.alive = false; }
+    this.tunnelTalk();
     this.quiet = Math.max(0, this.quiet - STEP);
     if (this.radioLater && (this.radioLater.wait -= STEP) <= 0) { this.radio(this.radioLater.text, true); this.radioLater = null; }
     const w = this.combat.weapons;

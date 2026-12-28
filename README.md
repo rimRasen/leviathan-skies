@@ -152,7 +152,7 @@ With 19 enemy jets: rules 0.1 ms a step, drawing calls 1.7 ms a frame (worst 12.
 
 ## Graphics and Blender models (2026-12-26)
 
-- `art/*.py` builds every model in Blender 5.3.1 and saves `public/models/*.glb` (11.6 MB). Blender runs as its official Python package; to rebuild: `python -m venv blender`, `blender/Scripts/pip install bpy==5.3.1` (Python 3.13), then `blender/Scripts/python art/jets.py` and `art/world.py`. The game itself doesn't need Blender.
+- `art/*.py` builds every model in Blender 5.3.1 and saves `public/models/*.glb` (20 MB with the DROVER). Blender runs as its official Python package; to rebuild: `python -m venv blender`, `blender/Scripts/pip install bpy==5.3.1` (Python 3.13), then `blender/Scripts/python art/jets.py` and `art/world.py`. The game itself doesn't need Blender.
 - `jets.py`: one table of shapes. Panel lines, stains and crevice shadows are baked into textures. The game tints the `skin` material with the paint colour.
 - `src/render/models.ts` loads the files before play and makes the sky picture that shiny surfaces reflect. `post.ts` adds the glow. The sun's shadow map covers only the player's jet.
 - Low graphics turns off the glow and the jet's self-shadow, and draws fewer trees and cloud puffs.
@@ -212,13 +212,18 @@ Each mission has a `region` in `src/data/missions.ts`: 1 White Reach, 2 Red Wast
 
 ## Leviathans and the DROVER (2026-12-28)
 
-First stage of a bigger game: several colossal warships to hunt, then a war map. This one is grey boxes on purpose, to find out whether flying through it is fun before modelling it.
+The first two stages of a bigger game: several colossal warships to hunt, then a war map.
 
-- **Data:** `src/data/leviathans.ts` describes each warship: route, speed, part positions and hull boxes. The same boxes are drawn (`src/render/boss.ts`) and flown into (`src/sim/boss.ts`). The flagship is described there too, and keeps its Blender model.
+- **Data:** `src/data/leviathans.ts` describes each warship: route, speed, part positions and hull boxes. You fly into the boxes (`src/sim/boss.ts`), and `src/render/boss.ts` draws the model, or the boxes themselves while the model isn't loaded. Keep the two in step.
 - **Solid hulls** (`solid`): missiles, bullets and locks stop at the DROVER's hull (`Boss.blocks`, `Combat.hull`). The flagship still lets shots through, as before. Other pilots steer round the boxes in `keepOut` (`Boss.wayRound`).
 - **Tunnel:** 160 x 90 m and 700 m long. Its doors open only on the straight legs of its route, because a simulated pilot mostly hit the walls when the hull was turning.
 - **Two ways to win a stage:** `either` in a stage. The two reactors inside pay 2,000 points more than the six vents on the back.
 - **Launch bays:** `launches` in a stage. Only the first four fighters are worth points.
 - **Last stage:** `seconds` ends it after a minute; the officer's jet is a bonus.
 - `tests/drover.test.ts` checks the tunnel, walls, route, both ways to win and that other jets stay out of the hull.
-- **Not there yet:** a real model, the hull's shadow on the land, its own sounds, and a hull that breaks in two.
+- **The fire:** once it is beaten, `Boss.ignite` sends a fire from the stern to the bow. Full power outruns it from most of the tunnel. It costs 90 health a second. It is drawn with few, large puffs, because many layers over the whole screen are slow.
+- **The fall:** `breakAt` splits the hull in two. `Boss.half` says how far each half has tipped and drifted, for drawing and for hits alike. The wreck stays on the land until the next flight.
+- **Model:** `art/drover.py` (Blender, as above). One tiling picture of plates, laid on by the metre, so walls stay sharp up close. Colour, grime and the tunnel's lamplight are stored in the corners of the shapes. Materials called `lamp` or `inner` carry their own light, because the sun has no shadows in there. 3.6 MB, loaded when you pick the mission.
+- **Shadow on the land:** worked out in the ground shader (`hullShadow` in `src/render/atmosphere.ts`), not with a shadow map. It falls more steeply than the light, or a low sun would throw it out of sight.
+- **Sound:** `Sound.setHull` (engines by distance, wind in the tunnel), `horn` and `groan`. All made in code.
+- **Not there yet:** a check on slower graphics cards, and new players trying it.

@@ -5,6 +5,8 @@ import { add, mulQuat, normalize, quatFromRotation, rotate, scale, smoothstep, s
 import { terrainHeight } from './terrain';
 
 const SINK_SECONDS = 60, DOOR_SECONDS = 5, DOOR_MARGIN = 2;
+/** The fire that runs through the tunnel once it is beaten: seconds before it starts, its speed past the walls, its length in metres. */
+const FIRE_WAIT = 0.8, FIRE_SPEED = 260, FIRE_LENGTH = 330;
 /** Metres into the first leg where an oval starts, so that you begin behind it over the right country. */
 const OVAL_START = 2500;
 
@@ -15,12 +17,17 @@ export class Boss {
   gone = false;
   /** Beaten, and on fire until it falls. Its doors stay open. */
   burning = false;
+  /** Where the front of the fire in the tunnel is (z in hull space), or null. It runs from the stern to the bow. */
+  fire: number | null = null;
+  private fireWait = 0;
   /** The doors open whenever it flies straight. */
   unlocked = false;
   /** 0 shut, 1 open. */
   doors = 0;
   /** Set once the engines are gone: it settles into the lower circle. */
   lowered = false;
+  /** Seconds since it began to fall. */
+  fallTime = 0;
   private along = 0; // radians on a circle, metres on an oval
   private lean = 0;
   private sink = 0;
@@ -55,6 +62,7 @@ export class Boss {
   }
   private facing(): Quat {
     const yaw = Math.atan2(-this.path.x, -this.path.z), half = yaw / 2, turn: Quat = { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) };
+    if (this.design.breakAt !== undefined) return mulQuat(quatFromRotation(rotate(turn, vec(0, 0, -this.lean - Math.min(0.25, this.fallTime * 0.02)))), turn);
     const lean = quatFromRotation(rotate(turn, vec(this.falling ? -Math.min(0.5, this.sink / 200) : 0, 0, -this.lean - (this.falling ? this.sink / 160 : 0))));
     return mulQuat(lean, turn);
   }
@@ -64,6 +72,26 @@ export class Boss {
     return r.kind === 'oval' ? Math.max(0, r.leg - (this.along % (r.leg + Math.PI * r.radius))) : 0;
   }
   /** Seconds until the doors begin to shut, or 0 when they are shut or shutting. */
+  /** Seconds until shut doors start to open again, or 0 on a straight leg. */
+  get opensIn(): number {
+    const r = this.design.route;
+    if (r.kind !== 'oval') return 0;
+    const half = r.leg + Math.PI * r.radius, d = this.along % half;
+    return this.openFor > 0 ? 0 : (half - d) / this.design.speed;
+  }
+  /** Beaten: the doors stay open, and a fire starts at the stern and runs out through the bow. */
+  ignite(): void {
+    if (this.burning) return;
+    this.burning = true;
+    if (this.design.tunnel) this.fireWait = FIRE_WAIT;
+  }
+  /** Is this point in the tunnel fire? */
+  inFire(p: Vec3): boolean {
+    const t = this.design.tunnel;
+    if (this.fire === null || !t) return false;
+    const d = this.local(p);
+    return Math.abs(d.x) < t.x + 5 && Math.abs(d.y) < t.y + 5 && d.z > this.fire && d.z < Math.min(this.fire + FIRE_LENGTH, t.stern + 40);
+  }
   get openFor(): number { return this.burning ? Infinity : this.unlocked ? Math.max(0, this.straight / this.design.speed - DOOR_SECONDS - DOOR_MARGIN) : 0; }
   private setDoors(open: number): void {
     this.doors = open;
@@ -94,6 +122,9 @@ export class Boss {
       const open = Math.min(1, Math.max(0, this.doors + ((this.openFor > 0 ? 1 : -1) * dt) / DOOR_SECONDS));
       if (open !== this.doors) this.setDoors(open);
     }
+    if (this.fireWait > 0 && (this.fireWait -= dt) <= 0) this.fire = tunnel!.stern;
+    if (this.fire !== null && (this.fire -= FIRE_SPEED * dt) < tunnel!.bow - 200 - FIRE_LENGTH) this.fire = null;
+    if (this.falling) this.fallTime += dt;
     if (this.falling) this.sink += (this.sink * 0.35 + 9) * dt;
     this.pos = sub(this.at(), vec(0, this.sink, 0));
     this.rot = this.facing();
@@ -101,18 +132,31 @@ export class Boss {
     for (const f of parts) if (f.mount) {
       f.prevPos = f.jet.pos;
       f.jet.pos = this.place(f.mount);
-      f.jet.path = this.path; f.jet.speed = speed; f.jet.rot = f.prevRot = this.rot;
+      f.jet.path = this.path; f.jet.speed = speed; f.jet.rot = f.prevRot = this.broken ? mulQuat(this.rot, this.half(f.mount.z).turn) : this.rot;
     }
   }
   /** From hull space to the world. */
-  place(p: Vec3): Vec3 { return add(this.pos, rotate(this.rot, p)); }
+  place(p: Vec3): Vec3 { return add(this.pos, rotate(this.rot, this.broken ? this.shift(p) : p)); }
+  get broken(): boolean { return this.falling && this.design.breakAt !== undefined; }
+  /** How far each half of a broken hull has tipped and drifted, in hull space: the middle drops first, the ends stay up. */
+  half(z: number): { middle: Vec3; turn: Quat; drift: Vec3 } {
+    const cut = this.design.breakAt!, front = z < cut, end = (front ? -1 : 1) * this.reach * 0.9, t = this.fallTime;
+    const tip = 0.42 * smoothstep(0, 11, t) * (front ? 1 : -0.8), gap = Math.min(150, 2 * t * t);
+    return { middle: vec(0, 0, (cut + end) / 2), turn: { x: Math.sin(tip / 2), y: 0, z: 0, w: Math.cos(tip / 2) }, drift: vec(0, 0, front ? -gap : gap * 0.4) };
+  }
+  private shift(p: Vec3): Vec3 { const h = this.half(p.z); return add(add(h.middle, h.drift), rotate(h.turn, sub(p, h.middle))); }
   /** From the world to hull space. */
   local(p: Vec3): Vec3 { return rotate({ x: -this.rot.x, y: -this.rot.y, z: -this.rot.z, w: this.rot.w }, sub(p, this.pos)); }
   /** Is this point inside the hull? */
   hits(p: Vec3): boolean {
-    if (Math.hypot(p.x - this.pos.x, p.y - this.pos.y, p.z - this.pos.z) > this.reach) return false;
+    if (Math.hypot(p.x - this.pos.x, p.y - this.pos.y, p.z - this.pos.z) > this.reach + (this.broken ? 200 : 0)) return false; // the halves drift apart
     const d = this.local(p);
-    return this.boxes.some((b) => within(d, b));
+    if (!this.broken) return this.boxes.some((b) => within(d, b));
+    const cut = this.design.breakAt!;
+    return [cut - 1, cut + 1].some((z) => {
+      const h = this.half(z), q = add(h.middle, rotate({ x: -h.turn.x, y: 0, z: 0, w: h.turn.w }, sub(sub(d, h.middle), h.drift)));
+      return q.z < cut === z < cut && this.boxes.some((b) => within(q, b));
+    });
   }
   /** Does the hull stand between these points? */
   blocks(a: Vec3, b: Vec3): boolean {

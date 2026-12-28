@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GroundKind } from '../data/tuning';
-import { part, partNames } from './models';
+import { hasModel, part, partNames } from './models';
 
 /** A ground target or a part of the flagship. Models come from Blender (art/world.py), larger than life so they can be picked out from a fast jet. */
 export class GroundView {
@@ -9,8 +9,8 @@ export class GroundView {
   private paint: THREE.MeshStandardMaterial[];
   private fire: THREE.Mesh | null = null; // engine flame or glowing core
 
-  /** `below`: hangs under the flagship's hull. */
-  constructor(readonly kind: GroundKind, below = false) {
+  /** `below`: hangs under the flagship's hull. `left`: on a leviathan's left side. */
+  constructor(readonly kind: GroundKind, below = false, left = false) {
     const own = new Map<THREE.Material, THREE.Material>(), all = partNames('ground'), body = new THREE.Group();
     for (const name of [kind, `${kind}-turret`]) if (all.includes(name)) {
       const node = part('ground', name, own);
@@ -18,7 +18,8 @@ export class GroundView {
       if (name !== kind) this.turret = node;
       body.add(node);
     }
-    if (!body.children.length) body.add(this.plain(kind, own));
+    if (!body.children.length) body.add(hasModel('drover') ? part('drover', kind, own) : this.plain(kind, own));
+    if (left && kind === 'bay') body.rotation.y = Math.PI;
     if (below) body.scale.y = -1;
     this.group.add(body);
     this.paint = [...own.values()] as THREE.MeshStandardMaterial[];
@@ -29,7 +30,7 @@ export class GroundView {
     if (kind === 'vent') { this.fire = new THREE.Mesh(new THREE.BoxGeometry(20, 2, 20), new THREE.MeshBasicMaterial({ color: 0xff7a3a, fog: false })); this.fire.position.y = 3; }
     if (this.fire) this.group.add(this.fire);
   }
-  /** Parts without a model yet: plain blocks. */
+  /** The DROVER's parts while its model isn't there: plain blocks. */
   private plain(kind: GroundKind, own: Map<THREE.Material, THREE.Material>): THREE.Object3D {
     const body = new THREE.Group(), block = (w: number, h: number, l: number, colour: number, x = 0, y = 0, z = 0): void => {
       const m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.7 }), mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m);
@@ -45,7 +46,7 @@ export class GroundView {
     this.fire?.scale.setScalar(1 + 0.08 * Math.sin(time * (this.kind === 'engine' ? 60 : 6)));
     if (this.turret) this.turret.rotation.y = dx === null ? time * 0.8 : Math.atan2(-dx, -dz);
   }
-  glow(amount: number): void { for (const p of this.paint) p.emissive.setScalar(amount); }
+  glow(amount: number): void { for (const p of this.paint) p.emissive?.setScalar(amount); }
   /** Burnt out. */
   char(): void {
     this.glow(0);

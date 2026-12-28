@@ -6,9 +6,9 @@ import { clouds } from '../sim/clouds';
 
 /** Towards the sun or moon. Changes with the mission; keep the object, don't copy it. */
 export const SUN = new THREE.Vector3(-0.35, 0.5, 0.75).normalize();
-/** Everything about the current sky, twelve groups of three numbers, filled by mood.ts and read by every shader.
+/** Everything about the current sky, fourteen groups of three numbers, filled by mood.ts (the last two, a leviathan's place, by boss.ts) and read by every shader.
  *  A plain number array on purpose: Three.js copies colours and vectors per material, but shares this. */
-export const air = new Float32Array(36);
+export const air = new Float32Array(42);
 const uAir = { value: air };
 /** Half the width of the cloud shadow picture, in metres. */
 const SHADOW_HALF = 38000;
@@ -16,7 +16,7 @@ const SHADOW_HALF = 38000;
 const f = (n: number): string => n.toFixed(5);
 /** Colours here are final screen colours, because Three.js mixes fog in after tone mapping. */
 export const HAZE = /* glsl */ `
-  uniform vec3 uAir[12];
+  uniform vec3 uAir[14];
   #define SUN uAir[0]
   #define HORIZON uAir[1]
   #define ZENITH uAir[2]
@@ -33,6 +33,9 @@ export const HAZE = /* glsl */ `
   #define SHADOWS uAir[11].x
   #define DISC_SIZE uAir[11].y
   #define TOWNS uAir[11].z
+  #define HULL_AT uAir[12]
+  #define HULL_WAY uAir[13].xy
+  #define HULL_SHADE uAir[13].z
   vec3 hazeColour(vec3 dir) {
     float s = max(dot(dir, SUN), 0.0);
     return mix(HORIZON, GLOW, pow(s, uAir[4].y) * uAir[4].z) + vec3(0.20, 0.22, 0.27) * FLASH;
@@ -122,8 +125,20 @@ export const shared = { uNoise: { value: makeNoise() }, uShadow: { value: makeSh
 /** Needs HAZE before it. */
 export const CLOUD_SHADOW = /* glsl */ `
   uniform sampler2D uShadow;
+  // The shadow of a leviathan 1,100 m long with wings 840 m across. A low sun would throw it too far off to be noticed, so it falls more steeply than the light does.
+  float hullShadow(vec3 w) {
+    if (HULL_SHADE < 0.01 || w.y > HULL_AT.y) return 0.0;
+    float high = max(SUN.y, 0.5), t = (HULL_AT.y - w.y) / high;
+    vec2 p = w.xz + SUN.xz * t - HULL_AT.xz;
+    if (dot(p, p) > 1.7e6) return 0.0;
+    vec2 q = abs(vec2(dot(p, vec2(HULL_WAY.y, HULL_WAY.x)), dot(p, vec2(-HULL_WAY.x, HULL_WAY.y))));
+    vec2 tall = min(abs(vec2(dot(SUN.xz, vec2(HULL_WAY.y, HULL_WAY.x)), dot(SUN.xz, vec2(-HULL_WAY.x, HULL_WAY.y)))) * 30.0 / high, vec2(300.0));
+    vec2 a = q - vec2(130.0, 550.0) - tall, b = q - vec2(420.0, 100.0);
+    float soft = 10.0 + t * 0.008, near = min(length(max(a, 0.0)) + min(max(a.x, a.y), 0.0), length(max(b, 0.0)) + min(max(b.x, b.y), 0.0));
+    return (1.0 - smoothstep(-soft, soft, near)) * HULL_SHADE;
+  }
   float cloudShadow(vec3 w) {
     vec2 at = w.xz + SUN.xz / max(SUN.y, 0.3) * max(0.0, 2000.0 - w.y); // up the sunbeam to the clouds
-    return texture2D(uShadow, at / ${f(SHADOW_HALF * 2)} + 0.5).r * SHADOWS;
+    return max(texture2D(uShadow, at / ${f(SHADOW_HALF * 2)} + 0.5).r * SHADOWS, hullShadow(w));
   }
 `;

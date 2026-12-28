@@ -8,21 +8,37 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const JETS = ['kestrel', 'swift', 'hammer', 'kite', 'jackal', 'bolt', 'ace', 'lancer', 'ox', 'dart'];
 const files = new Map<string, THREE.Group>();
 
+const loader = new GLTFLoader(), loading = new Map<string, Promise<void>>();
+/** Loads one file, once. A failed download can be tried again. */
+export function loadModel(n: string): Promise<void> {
+  let job = loading.get(n);
+  if (!job) {
+    job = loader.loadAsync(`${import.meta.env.BASE_URL}models/${n}.glb`).then(({ scene }) => {
+      scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        if (m?.map) m.map.anisotropy = 8;
+      });
+      files.set(n, scene);
+    });
+    job.catch(() => loading.delete(n));
+    loading.set(n, job);
+  }
+  return job;
+}
+export const hasModel = (n: string): boolean => files.has(n);
+
+/** What every flight needs. Leviathans after the first load when their mission is picked. */
 export async function loadModels(progress: (share: number) => void): Promise<void> {
-  const loader = new GLTFLoader(), names = [...JETS.map((j) => `jet-${j}`), 'ground', 'flagship', 'nature', 'cockpit', 'scenery', 'rocks', 'wonders'];
+  const names = [...JETS.map((j) => `jet-${j}`), 'ground', 'flagship', 'nature', 'cockpit', 'scenery', 'rocks', 'wonders'];
   let done = 0;
   await Promise.all(names.map(async (n) => {
-    const { scene } = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${n}.glb`);
-    scene.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-      if (m?.map) m.map.anisotropy = 8;
-    });
-    files.set(n, scene);
+    await loadModel(n);
     progress(++done / names.length);
   }));
 }
 
-/** A copy of one named part. Shapes and pictures are shared; materials are its own, so it can flash or burn alone. */
+/** A copy of one named part. Materials called `lamp` or `inner` carry their own light, and the sun doesn't reach them.
+ * Shapes and pictures are shared; materials are its own, so it can flash or burn alone. */
 export function part(file: string, name: string, own = new Map<THREE.Material, THREE.Material>()): THREE.Object3D {
   const found = files.get(file)?.getObjectByName(name);
   if (!found) throw new Error(`Model ${file}/${name} is missing. Run the scripts in art/.`);
@@ -31,7 +47,7 @@ export function part(file: string, name: string, own = new Map<THREE.Material, T
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
     const from = mesh.material as THREE.MeshStandardMaterial;
-    if (!own.has(from)) own.set(from, /^lamp/.test(from.name) ? new THREE.MeshBasicMaterial({ name: from.name, color: from.color }) : from.clone());
+    if (!own.has(from)) own.set(from, /^(lamp|inner)/.test(from.name) ? new THREE.MeshBasicMaterial({ name: from.name, color: from.color, map: from.map, vertexColors: from.vertexColors }) : from.clone());
     mesh.material = own.get(from)!;
   });
   return copy;
