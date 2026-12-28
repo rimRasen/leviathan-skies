@@ -213,7 +213,13 @@ namespace Leviathan.Patching
                 if (keep.Contains(Path.GetFileName(entry))) continue;
                 try
                 {
-                    if (Directory.Exists(entry)) Directory.Delete(entry, true);
+                    if (Directory.Exists(entry))
+                    {
+                        // Windows refuses to rename the folder of a running game. Deleting would take away the files it hasn't opened yet.
+                        var gone = Path.Combine(games, "removed-" + Guid.NewGuid().ToString("N"));
+                        Directory.Move(entry, gone);
+                        Directory.Delete(gone, true);
+                    }
                     else File.Delete(entry);
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { } // Still running. It goes the next time.
