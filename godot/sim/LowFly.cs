@@ -39,6 +39,31 @@ public static class LowFly
         return Look;
     }
 
+    private const double Pull = 7, Margin = 40, Later = 1.5; // seconds a pull-out is followed, metres it must clear, seconds of flying on that must stay possible
+    /// <summary>Seconds until the ground when turning to `aim` now and to `up` after `wait`; Pull if it gets away.</summary>
+    private static double PullsOut(Jet jet, Vec aim, double wait, Vec up, double rate)
+    {
+        Vec path = jet.Path, p = jet.Pos;
+        for (double t = Tick; t <= Pull; t += Tick)
+        {
+            if (t <= wait) path = Swing(path, aim, rate); else if (t > wait + Bank) path = Swing(path, up, rate);
+            p += path * (jet.Speed * Tick);
+            if (p.Y < Margin || Land.Under(p.X, p.Y - Margin, p.Z)) return t;
+        }
+        return Pull;
+    }
+    /// <summary>For pilots who dive fast and turn badly. Null while there is still time to fly on towards `aim` and pull out later; else the way to pull out now.</summary>
+    public static Vec? PullOut(Jet jet, Vec aim, double rate)
+    {
+        double flat = jet.Path.Flat; if (flat < 1e-9) flat = 1;
+        double x = jet.Path.X / flat, z = jet.Path.Z / flat, longest = 0;
+        Vec[] ways = [new Vec(x, 1.3, z).Normal, new Vec(x - z, 1.3, z + x).Normal, new Vec(x + z, 1.3, z - x).Normal]; // straight up, or over either shoulder
+        if (ways.Any(up => PullsOut(jet, aim, Later, up, rate) >= Pull)) return null;
+        Vec best = ways[0];
+        foreach (var up in ways) { double t = PullsOut(jet, aim, 0, up, rate); if (t > longest) { longest = t; best = up; } }
+        return best;
+    }
+
     /// <summary>The direction nearest to `want` that keeps `floor` metres off the ground. Prefers to keep to `last`, so it doesn't dither between two ways.</summary>
     public static Vec SteerClear(Jet jet, Vec want, Vec? last, double floor, double rate)
     {

@@ -19,7 +19,7 @@ public sealed partial class Fight : Node3D
     public bool Calm;
     public readonly Puffs Puffs;
     private readonly Ribbons vapour = new(1, 3), tracers = new(9, 3);
-    private readonly Dictionary<int, Shown> jets = []; private readonly Dictionary<int, PartView> parts = []; private readonly List<Wreck> wrecks = [];
+    private readonly Dictionary<int, Shown> jets = []; private readonly Dictionary<int, PartView> parts = []; private readonly Dictionary<int, RideView> rides = []; private readonly List<Wreck> wrecks = [];
     private readonly MultiMeshInstance3D missiles; private readonly List<(OmniLight3D Light, double Left, double Life, float Power)> bursts = [];
     private HullView? hull; private World? world;
     private double smokeWait, blastWait;
@@ -43,6 +43,8 @@ public sealed partial class Fight : Node3D
         world = next; Puffs.Clear();
         foreach (var j in jets.Values) j.View.QueueFree();
         foreach (var p in parts.Values) p.QueueFree();
+        foreach (var r in rides.Values) r.QueueFree();
+        rides.Clear();
         foreach (var w in wrecks) w.View.QueueFree();
         jets.Clear(); parts.Clear(); wrecks.Clear(); At.Clear();
         hull?.QueueFree(); hull = null;
@@ -88,6 +90,10 @@ public sealed partial class Fight : Node3D
             case BossGone g when hull != null:
                 for (int i = 0; i < 14; i++) Explode(hull.Place(new(R * 260, 0, R * 900)) with { Y = g.Pos.Y + dice.NextDouble() * 80 }, 7, new(0, 30, 0));
                 break;
+            case BombBurst b:
+                Explode(b.Pos + new Vec(0, 4, 0), 4, new(0, 25, 0));
+                for (int i = 0; i < 14; i++) Puffs.Add(b.Pos, new Vec(R * 90, 30 + dice.NextDouble() * 80, R * 90), 2.5 + dice.NextDouble() * 2, 5, 24, Puffs.Dust, Puffs.Dust, 0.9f); // earth thrown up
+                break;
             case Hit h when h.On.Ground: if (parts.TryGetValue(h.On.Id, out var hitPart)) hitPart.FlashFor = Calm ? 0 : 0.12; Explode(h.Pos, h.Missile ? 1 : 0.25, Going(h.On)); break;
             case Hit h:
                 if (jets.TryGetValue(h.On.Id, out var hitJet)) hitJet.Flash = h.Missile ? 0.15 : 0.05;
@@ -103,6 +109,7 @@ public sealed partial class Fight : Node3D
                     Puffs.Add(at, carried + way * 2 + new Vec(0, 20 + dice.NextDouble() * 60, 0), 0.9, 1.6, 0.6, Puffs.Hot, Puffs.Fire);
                 }
                 if (parts.TryGetValue(d.On.Id, out var gone)) gone.Char();
+                if (rides.TryGetValue(d.On.Id, out var burnt)) burnt.Char();
                 break;
             case Destroyed d:
                 Explode(d.Pos, 1.6, Going(d.On));
@@ -158,15 +165,23 @@ public sealed partial class Fight : Node3D
         At.Clear(); var at0 = Space.At(eye); vapour.Begin(at0); tracers.Begin(at0);
         hull?.Update(alpha, world.Time);
         if (smoke && world.Boss != null) HullFire(world.Boss);
-        foreach (int id in jets.Keys.Concat(parts.Keys).Where(id => !world.Combat.Fighters.Exists(f => f.Id == id)).ToList())
+        foreach (int id in jets.Keys.Concat(parts.Keys).Concat(rides.Keys).Where(id => !world.Combat.Fighters.Exists(f => f.Id == id)).ToList())
         {
-            if (jets.Remove(id, out var j)) j.View.QueueFree(); if (parts.Remove(id, out var p)) p.QueueFree();
+            if (jets.Remove(id, out var j)) j.View.QueueFree(); if (parts.Remove(id, out var p)) p.QueueFree(); if (rides.Remove(id, out var r)) r.QueueFree();
         }
         foreach (var f in world.Combat.Fighters)
         {
             Vec at = f.PrevPos.Lerp(f.Jet.Pos, alpha);
             if (f.Ground)
             {
+                if (f.Ride != null)
+                {
+                    if (!rides.TryGetValue(f.Id, out var ride)) { rides[f.Id] = ride = new(f.Kind, f.Id); AddChild(ride); }
+                    ride.Place(f, at, world.Time, (float)dt, eye);
+                    if (f.Alive) { At[f.Id] = at; if (smoke && Math.Abs(f.Ride.Speed) > 8 && dice.NextDouble() < 0.12) Puffs.Add(at - f.Jet.Path * 5, Going(f) * 0.3 + new Vec(0, 2, 0), 2.5, 1.5, 6, Puffs.Dust, Puffs.Dust, 0.35f); }
+                    else if (smoke && dice.NextDouble() < 0.25) Puffs.Add(at + new Vec(0, 2, 0), new(5, 16, 3), 8, 3, 24, dice.NextDouble() < 0.3 ? Puffs.Fire : Puffs.Dark, Puffs.Dark, 0.9f);
+                    continue;
+                }
                 if (f.Mount == null) continue;
                 if (!parts.TryGetValue(f.Id, out var part)) { parts[f.Id] = part = new(f.Kind, f.Mount.Value.X < 0); AddChild(part); }
                 part.Position = Space.At(at); part.Quaternion = f.Jet.Rot.Godot();
@@ -177,7 +192,7 @@ public sealed partial class Fight : Node3D
             if (!f.Alive) { if (jets.Remove(f.Id, out var lost)) lost.View.QueueFree(); continue; }
             if (!jets.TryGetValue(f.Id, out var jet))
             {
-                jet = new() { View = new(f.Kind == Kind.Player ? Shape.Players[Array.IndexOf(PlayerJet.All, world.Seats.Find(s => s.Fighter == f)!.Own)] : Shape.Of(f.Kind)) };
+                jet = new() { View = new(f.Kind == Kind.Player ? Shape.Players[Array.IndexOf(PlayerJet.All, world.Seats.Find(s => s.Fighter == f)!.Own)] : Shape.Of(f)) };
                 jets[f.Id] = jet; AddChild(jet.View);
             }
             var rot = f.PrevRot.Godot().Slerp(f.Jet.Rot.Godot(), (float)alpha);
@@ -200,6 +215,12 @@ public sealed partial class Fight : Node3D
             missiles.Multimesh.SetInstanceTransform(n++, new Transform3D(Basis.LookingAt(way, up, true), Space.At(at)));
             tracers.Add(Space.At(at - m.Dir * 2), Space.At(at - m.Dir * 9), 0.7f, 0.1f, new(1, 0.75f, 0.4f, 1), new(1, 0.4f, 0.1f, 0));
             if (smoke) foreach (int back in new[] { 4, 7, 10 }) Puffs.Add(at - m.Dir * back, Any(1.5), 3.2, 0.7, 3.4, back == 4 ? Puffs.Fire : Puffs.White, Puffs.White, 0.75f);
+        }
+        foreach (var b in world.Combat.Bombs)
+        {
+            if (n >= 48) break;
+            Vec at = b.Prev.Lerp(b.Pos, alpha); var way = b.Vel.Normal.V3(); // drawn large, so that a falling row can be seen from afar
+            missiles.Multimesh.SetInstanceTransform(n++, new Transform3D(Basis.LookingAt(way, Math.Abs(way.Y) > 0.98f ? Vector3.Right : Vector3.Up, true).Scaled(Vector3.One * 2.2f), Space.At(at)));
         }
         missiles.Multimesh.VisibleInstanceCount = n;
         foreach (var b in world.Combat.Bullets.TakeLast(240))

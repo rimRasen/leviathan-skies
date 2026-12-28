@@ -11,6 +11,7 @@ var tests = new (string Name, Action Run)[]
 {
     ("land-and-clouds", Parity.Spots), ("flight", Parity.Flight), ("battles", Parity.Battles),
     ("tunnel", Drover.Tunnel), ("either-way", Drover.EitherWay), ("bays", Drover.Bays), ("two-players", Drover.TwoPlayers), ("copies", Drover.Copies), ("no-leviathan", Drover.NoLeviathan),
+    ("first-light", FirstHour.FirstLight), ("market-day", FirstHour.MarketDay), ("convoy-orders", FirstHour.ConvoyOrders), ("unknowns", FirstHour.Unknowns), ("convoy-copies", FirstHour.ConvoyCopies),
 };
 int failed = 0;
 foreach (var (name, run) in tests.Where(t => args.Length == 0 || args.Contains(t.Name)))

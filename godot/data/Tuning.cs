@@ -74,9 +74,11 @@ public enum Kind
 {
     Player,
     // Flown by the AI
-    Jackal, Courier, Wingman,
+    Jackal, Courier, Wingman, Kite, Bolt, Ace, Ox, Airliner,
     // Parts of a leviathan
     Turret, Bay, Vent, Reactor,
+    // On a road
+    Truck, Car, Flak,
 }
 public enum Move { Break, Climb, Dive, Scissors, Cloud }
 
@@ -92,6 +94,12 @@ public sealed record PilotType
     public double Floor { get; init; } = 180;
     /// <summary>Only gets away, never shoots.</summary>
     public bool Runner { get; init; }
+    /// <summary>One fast pass from far out, then away to turn round.</summary>
+    public bool Slashes { get; init; }
+    /// <summary>Carries bombs for whatever is on the road.</summary>
+    public bool Bombs { get; init; }
+    /// <summary>Flies straight on and takes no part.</summary>
+    public bool Cruises { get; init; }
     /// <summary>Waits behind you, not beside you.</summary>
     public bool Flanks { get; init; }
     /// <summary>What it does when you line up on it.</summary>
@@ -109,7 +117,7 @@ public sealed record PilotType
     public double DodgeChance { get; init; }
     public double BreakChance { get; init; }         // dodges with a high-G turn, which really shakes missiles
 }
-public sealed record GroundType(string Label, double Hp, int Points, bool Guns = false, double Wide = 0 /* metres added to how near a shot must pass */);
+public sealed record GroundType(string Label, double Hp, int Points, bool Guns = false, double Wide = 0 /* metres added to how near a shot must pass */, double Reach = Rules.GunSiteRange, bool Hunts = false /* shoots at trucks first */);
 
 public static class Types
 {
@@ -125,11 +133,24 @@ public static class Types
         Label = "ROOK", Hp = 100, Turn = 0.85, Thrust = 1.25, Floor = 90, Reaction = 0.4, MissileWait = 10, Flares = 4, FlareChance = 0.6, DodgeChance = 0.8, BreakChance = 0.3,
         Counter = 0.5, Patience = 6, ShotAngle = -0.3, Moves = [Move.Break, Move.Climb, Move.Scissors],
     };
+    /// <summary>A trainee: turns early, gives up early.</summary>
+    private static readonly PilotType kite = new() { Label = "KITE", Hp = 50, Points = 100, Turn = 0.65, Thrust = 0.9, Reaction = 0.8, MissileWait = 14, DodgeChance = 0.35, BreakChance = 0.1, ShotAngle = 0.1, Moves = [Move.Break, Move.Dive] };
+    private static readonly PilotType bolt = new() { Label = "BOLT", Hp = 80, Points = 250, Turn = 0.65, Thrust = 1.7, Slashes = true, Reaction = 0.5, MissileWait = 6, Flares = 2, FlareChance = 0.5, DodgeChance = 0.3, BreakChance = 0.4, Counter = 1, ShotAngle = -1, Moves = [Move.Climb, Move.Cloud] };
+    private static readonly PilotType ace = new()
+    {
+        Label = "ACE", Hp = 180, Points = 1000, Turn = 0.95, Thrust = 1.15, Floor = 50, Reaction = 0.25, MissileWait = 5, Flares = 4, FlareChance = 0.5, DodgeChance = 0.9, BreakChance = 0.95,
+        Counter = 0.8, Patience = 2, ShotAngle = -0.45, Moves = [Move.Break, Move.Climb, Move.Scissors, Move.Dive, Move.Cloud],
+    };
+    private static readonly PilotType ox = new() { Label = "OX", Hp = 100, Points = 400, Turn = 0.4, Thrust = 0.6, Bombs = true, Reaction = 1, Flares = 1, FlareChance = 0.3 };
+    private static readonly PilotType airliner = new() { Label = "AIRLINER", Hp = 100, Turn = 0.4, Thrust = 0.6, Cruises = true };
+    /// <summary>FROST flies like a BOLT with an ACE's nerve, and only comes for good pilots.</summary>
+    public static readonly PilotType Frost = ace with { Label = "FROST", Slashes = true, Floor = 180, Turn = 0.85, Thrust = 1.5, Moves = [Move.Climb, Move.Cloud], Counter = 1, Patience = 99, ShotAngle = -1 };
+    private static readonly GroundType truck = new("TRUCK", 160, 0), car = new("ARMOURED CAR", 60, 150, Guns: true, Reach: Convoy.CarReach, Hunts: true), flak = new("FLAK", 60, 200, Guns: true);
     private static readonly GroundType turret = new("TURRET", 50, 200, Guns: true), bay = new("LAUNCH BAY", 100, 400, Wide: 12), vent = new("VENT", 100, 200), reactor = new("REACTOR", 50, 1600, Wide: 14);
 
     public static bool IsGround(this Kind k) => k >= Kind.Turret;
-    public static PilotType Pilot(this Kind k) => k switch { Kind.Jackal => jackal, Kind.Courier => courier, _ => wingman };
-    public static GroundType Ground(this Kind k) => k switch { Kind.Turret => turret, Kind.Bay => bay, Kind.Vent => vent, _ => reactor };
+    public static PilotType Pilot(this Kind k) => k switch { Kind.Jackal => jackal, Kind.Courier => courier, Kind.Kite => kite, Kind.Bolt => bolt, Kind.Ace => ace, Kind.Ox => ox, Kind.Airliner => airliner, _ => wingman };
+    public static GroundType Ground(this Kind k) => k switch { Kind.Turret => turret, Kind.Bay => bay, Kind.Vent => vent, Kind.Truck => truck, Kind.Car => car, Kind.Flak => flak, _ => reactor };
     public static string Label(this Kind k) => k.IsGround() ? k.Ground().Label : k.Pilot().Label;
     public static int Points(this Kind k) => k.IsGround() ? k.Ground().Points : k.Pilot().Points;
     public static double MaxHp(this Kind k) => k == Kind.Player ? 100 : k.IsGround() ? k.Ground().Hp : k.Pilot().Hp;
@@ -138,6 +159,13 @@ public static class Types
 public static class Rules
 {
     public const double GunSiteRange = 1100, GunSiteRate = 7, TurretSpread = 0.075;
+    /// <summary>An unknown aircraft is recognised from this near.</summary>
+    public const double KnowRange = 2200;
+    /// <summary>Points for a truck brought home, for finding out what an unknown is, and lost for shooting down a civilian.</summary>
+    public const int TruckWorth = 400, KnowWorth = 300, CivilianCost = 3000;
+    /// <summary>Bombs: how many in a row and seconds between them, how often a bomber can do that, metres within which they hurt, and how much.</summary>
+    public const int BombRow = 5, BombLoads = 2;
+    public const double BombGap = 0.3, BombBlast = 75, BombDamage = 260, Fall = 9.8;
     public const double WingmanDamage = 0.5;
     /// <summary>Another kill within this time raises the score multiplier.</summary>
     public const double ChainSeconds = 12;

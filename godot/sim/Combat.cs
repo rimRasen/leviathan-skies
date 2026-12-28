@@ -11,7 +11,7 @@ public enum Order { Focus, Free, Cover }
 public sealed class Fighter(int id, int team, Kind kind, Jet jet)
 {
     public readonly int Id = id;
-    public readonly int Team = team; // 0: the player's side
+    public readonly int Team = team; // 0: the player's side, 1: the enemy, 2: takes no part
     public readonly Kind Kind = kind;
     public Jet Jet = jet;
     public Vec PrevPos = jet.Pos;
@@ -45,6 +45,17 @@ public sealed class Fighter(int id, int team, Kind kind, Jet jet)
     /// <summary>Points, where they differ from the usual for its kind.</summary>
     public int? Worth;
 
+    /// <summary>Nobody on the player's side has seen yet what it is. It may be an enemy or a civilian.</summary>
+    public bool Unknown;
+    /// <summary>Goes for the convoy first, and for jets only when bothered.</summary>
+    public bool Raids;
+    /// <summary>A pilot with a name, who flies in their own way.</summary>
+    public string? Name; public PilotType? Own;
+    /// <summary>Where on the road, if it drives.</summary>
+    public Ride? Ride;
+
+    public PilotType Pilot => Own ?? Kind.Pilot();
+    public string Label => Unknown ? "UNKNOWN" : Name ?? Kind.Label();
     public bool Ground => Kind.IsGround();
     public double LockOn(Fighter o) { foreach (var l in Locks) if (l.On == o) return l.Lock; return -1; }
 }
@@ -63,38 +74,61 @@ public sealed class Missile
 }
 public sealed class Bullet { public Vec Pos, Prev, Vel; public double Age; public required Fighter Owner; }
 
+public sealed class Bomb { public required int Id; public Vec Pos, Prev, Vel; public required Fighter Owner; }
+
 public abstract record GameEvent;
 public sealed record Launched(Fighter By, Vec Pos) : GameEvent;
 public sealed record FlaresOut(Fighter By, Vec Pos) : GameEvent;
 public sealed record GunFired(Fighter By) : GameEvent;
 /// <summary>An enemy about to do something worth a warning: running for a cloud, or turning on its hunter.</summary>
 public sealed record Trick(Fighter By, bool Cloud) : GameEvent;
+/// <summary>The first bomb of a row has been dropped.</summary>
+public sealed record BombsAway(Fighter By) : GameEvent;
+public sealed record BombBurst(Vec Pos) : GameEvent;
+/// <summary>Now it is clear what an unknown aircraft is.</summary>
+public sealed record Recognised(Fighter By, Fighter What) : GameEvent;
+/// <summary>A truck reached the end of the road.</summary>
+public sealed record GotHome(Fighter Truck) : GameEvent;
+/// <summary>A head-on charge at a player.</summary>
+public sealed record Charge(Fighter By) : GameEvent;
 public sealed record Hit(Fighter By, Fighter On, Vec Pos, bool Missile) : GameEvent;
 public sealed record Destroyed(Fighter? By, Fighter On, Vec Pos) : GameEvent;
 public sealed record Missed(Fighter By, Fighter? On, Vec Pos, bool Decoyed) : GameEvent;
 /// <summary>A missile hit the hull, not a part of it.</summary>
 public sealed record Struck(Fighter By, Vec Pos) : GameEvent;
 
-public sealed class Combat(FlightTuning flight, AssistTuning assist)
+public sealed class Combat(FlightTuning flight, AssistTuning assist, uint seed = 12345)
 {
     public List<Fighter> Fighters = [];
     public readonly List<Missile> Missiles = [];
     public readonly List<Bullet> Bullets = [];
+    public readonly List<Bomb> Bombs = [];
     public readonly List<GameEvent> Events = [];
     public Level Level = Level.Pilot;
     /// <summary>Kinds that matter for the objective: offered first as targets.</summary>
     public Goal? Wanted;
     /// <summary>The leviathan in this mission: its hull stops shots and locks, and jets steer round it.</summary>
     public Boss? Hull;
+    /// <summary>The trucks to bring home, in missions that have them.</summary>
+    public Convoy? Convoy;
     public readonly FlightTuning Flight = flight;
-    private Dice dice = new(12345);
+    private Dice dice = new(seed);
     private int nextId, nextShot, steps;
     private readonly Dictionary<int, bool> lines = []; // clear lines of sight, refreshed 20 times a second
 
     public double Random() => dice.Next();
     /// <summary>Everyone flown by a person. There may be several: never assume one.</summary>
     public IEnumerable<Fighter> Players => Fighters.Where(f => f.Kind == Kind.Player);
-    public IEnumerable<Fighter> FoesOf(Fighter f) => Fighters.Where(o => o.Alive && o.Team != f.Team);
+    /// <summary>Whom this one may go for. Players can also aim at an aircraft nobody has recognised yet; their wingmen won't.</summary>
+    public IEnumerable<Fighter> FoesOf(Fighter f) => Fighters.Where(o => o.Alive && o.Team != f.Team && (o.Unknown ? f.Kind == Kind.Player : o.Team != 2 && f.Team != 2));
+    /// <summary>Everyone a shot from this one can hit: also those who take no part.</summary>
+    private IEnumerable<Fighter> InTheWay(Fighter f) => Fighters.Where(o => o.Alive && o.Team != f.Team);
+    /// <summary>Someone has left the battle: nobody aims at them any more.</summary>
+    public void Forget(Fighter gone)
+    {
+        foreach (var f in Fighters) { if (f.Target == gone) { f.Target = null; f.Lock = 0; } f.Locks.RemoveAll(l => l.On == gone); if (f.Mind?.Leader == gone) f.Mind.Leader = null; }
+        foreach (var m in Missiles) if (m.Target == gone) m.Target = null;
+    }
 
     public Fighter Add(Jet jet, int team, Kind kind)
     {
@@ -105,7 +139,7 @@ public sealed class Combat(FlightTuning flight, AssistTuning assist)
     }
     public void Rearm(Fighter f, Jet jet)
     {
-        var type = f.Kind != Kind.Player && !f.Ground ? f.Kind.Pilot() : null;
+        var type = f.Kind != Kind.Player && !f.Ground ? f.Pilot : null;
         f.Jet = jet; f.PrevPos = jet.Pos; f.PrevRot = jet.Rot; f.Hp = f.MaxHp = f.Kind.MaxHp(); f.Alive = true;
         f.Missiles = Weapons.Missiles; f.Rails[0] = f.Rails[1] = 0; f.Flares = type?.Flares ?? Weapons.Flares; f.FlareTime = 0; f.Ammo = Weapons.Ammo; f.Lock = 0; f.Target = null; f.ShotWait = 0;
         f.Mind = type != null ? new Mind { Look = f.Id % 12 / 120.0 } : null;
@@ -168,20 +202,22 @@ public sealed class Combat(FlightTuning flight, AssistTuning assist)
             if (!f.Alive) continue;
             f.ShotWait = Math.Max(0, f.ShotWait - dt);
             if (f.Ground) { RunGun(f, dt); continue; }
-            if (f.Mind != null) FlyPilot(f, f.Kind.Pilot(), dt);
+            if (f.Mind != null) FlyPilot(f, f.Pilot, dt);
             if (f.Alive) UpdateLock(f, dt);
         }
         MoveMissiles(dt);
         MoveBullets(dt);
+        MoveBombs(dt);
     }
 
-    /// <summary>Gun turrets on a hull: they watch and shoot in bursts.</summary>
+    /// <summary>Guns on a hull, a car or the ground: they watch and shoot in bursts.</summary>
     private void RunGun(Fighter f, double dt)
     {
         f.GunWait -= dt; f.Rails[0] -= dt;
-        if (!f.Kind.Ground().Guns) return;
+        var type = f.Kind.Ground();
+        if (!type.Guns) return;
         double Gap(Fighter o) => (o.Jet.Pos - f.Jet.Pos).Length;
-        var seen = FoesOf(f).Where(o => Gap(o) < Rules.GunSiteRange && o.Cover < 0.6 && Sees(f, o)).OrderBy(Gap).ToList();
+        var seen = FoesOf(f).Where(o => (!o.Ground || (type.Hunts && Convoy.Finds(f, o))) && Gap(o) < type.Reach && o.Cover < 0.6 && Sees(f, o)).OrderBy(o => Gap(o) - (o.Ground ? 5000 : 0)).ToList();
         var t = f.Target != null && seen.Contains(f.Target) ? f.Target : seen.FirstOrDefault();
         if (t != f.Target) { f.Target = t; f.Lock = 0; }
         if (t == null || f.GunWait > 0) return;
@@ -326,9 +362,9 @@ public sealed class Combat(FlightTuning flight, AssistTuning assist)
         // Fooled: it dives after the falling flare.
         if (m.Fooled) m.Dir = (m.Dir + new Vec(0, -Weapons.MissileTurn * M.Deg * dt * 1.5, 0)).Normal;
         m.Pos += m.Dir * (m.Speed * dt);
-        foreach (var f in FoesOf(m.Owner).ToList()) if (Passed(m.Prev, m.Pos, f) < 13 + Wide(f))
+        foreach (var f in InTheWay(m.Owner).ToList()) if (Passed(m.Prev, m.Pos, f) < 13 + Wide(f))
         {
-            if (m.Arm is { Blast: > 0 } arm) foreach (var o in FoesOf(m.Owner).ToList())
+            if (m.Arm is { Blast: > 0 } arm) foreach (var o in InTheWay(m.Owner).ToList())
                 if (o != f && (o.Jet.Pos - m.Pos).Length < arm.Blast && !(Hull?.Blocks(m.Pos, o.Jet.Pos) ?? false)) Damage(o, damage, m.Owner, o.Jet.Pos, true);
             if (f.Alive) Damage(f, damage, m.Owner, m.Pos, true);
             return false;
@@ -352,6 +388,21 @@ public sealed class Combat(FlightTuning flight, AssistTuning assist)
         b.Pos += b.Vel * dt;
         foreach (var f in Fighters) if (f.Alive && f.Team != b.Owner.Team && Passed(b.Prev, b.Pos, f) < Weapons.GunRadius + Wide(f)) { Damage(f, Weapons.GunDamage, b.Owner, b.Pos, false); return true; }
         return !(b.Age < Weapons.GunRange / Weapons.GunSpeed && !Land.Under(b.Pos.X, b.Pos.Y, b.Pos.Z) && !(Hull?.Blocks(b.Prev, b.Pos) ?? false));
+    });
+
+    /// <summary>Drops a bomb.</summary>
+    public void Drop(Fighter f, Vec speed, bool first)
+    {
+        Bombs.Add(new() { Id = nextShot++, Pos = f.Jet.Pos, Prev = f.Jet.Pos, Vel = speed, Owner = f });
+        if (first) Events.Add(new BombsAway(f));
+    }
+    private void MoveBombs(double dt) => Bombs.RemoveAll(b =>
+    {
+        b.Prev = b.Pos; b.Vel += new Vec(0, -Rules.Fall * dt, 0); b.Pos += b.Vel * dt;
+        if (b.Pos.Y > Land.Surface(b.Pos.X, b.Pos.Z)) return false;
+        Events.Add(new BombBurst(b.Pos));
+        foreach (var f in InTheWay(b.Owner).ToList()) { double d = (f.Jet.Pos - b.Pos).Length; if (d < Rules.BombBlast) Damage(f, Rules.BombDamage * Math.Min(1, 1.6 * (1 - d / Rules.BombBlast)), b.Owner, f.Jet.Pos, true); }
+        return true;
     });
 
     private void Damage(Fighter f, double amount, Fighter by, Vec pos, bool missile)

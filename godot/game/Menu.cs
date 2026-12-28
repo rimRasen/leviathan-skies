@@ -9,6 +9,10 @@ namespace Leviathan.Game;
 public sealed partial class Menu : Control
 {
     public Action Fly = () => { }, Continue = () => { }, Quit = () => { }, Changed = () => { };
+    /// <summary>Back to where the last stage began.</summary>
+    public Action Retry = () => { }; public bool CanRetry;
+    /// <summary>Another mission was chosen.</summary>
+    public Action Picked = () => { };
     private readonly Settings settings; private readonly VBoxContainer page = new(); private readonly Label loading = new(); private readonly ColorRect cover = new() { Color = new("070d12") }, bar = new() { Color = Palette.All[0].Calm };
     private readonly Control panel; private Control? first;
     public Result? Last; public bool Best;
@@ -57,30 +61,47 @@ public sealed partial class Menu : Control
         s.ValueChanged += v => { set((float)v); l.Text = $"{v * 100:0}%"; Save(); }; return row;
     }
     private void Save() { settings.Save(); Changed(); }
+    /// <summary>One button for each mission, with the best rank under its name.</summary>
+    private Control Missions()
+    {
+        var row = new HBoxContainer(); var one = new ButtonGroup();
+        for (int i = 0; i < Mission.All.Length; i++)
+        {
+            int n = i; var m = Mission.All[i]; string rank = settings.Bests.TryGetValue(m.Id, out var r) ? $"rank {r.Rank}" : "not flown yet";
+            var b = new Button { Text = $"{m.Name}\n{rank}", ToggleMode = true, ButtonGroup = one, ButtonPressed = i == settings.Mission, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            b.Pressed += () => { if (settings.Mission == n) return; settings.Mission = n; settings.Save(); Picked(); Callable.From(() => Show(Page.Home)).CallDeferred(); };
+            row.AddChild(b);
+        }
+        return row;
+    }
 
     public void Show(Page which)
     {
         if (which is Page.Home or Page.Paused or Page.Result) came = which;
         Now = which; Visible = panel.Visible = true; first = null;
         foreach (var c in page.GetChildren()) { page.RemoveChild(c); c.QueueFree(); }
-        var p = Palette.All[0]; var m = Mission.Drover; void Add(params Control[] all) { foreach (var c in all) page.AddChild(c); }
+        var p = Palette.All[0]; var m = Mission.All[settings.Mission]; void Add(params Control[] all) { foreach (var c in all) page.AddChild(c); }
         switch (which)
         {
             case Page.Home:
-                Add(Say("LEVIATHAN SKIES", 54, p.Calm), Say($"{m.Name}   ·   {Regions.Name(m.Region)}, dawn", 24, p.Goal), Say(m.Briefing), Say(m.Tip, 17, new("9fb8ae")));
+                Add(Say("LEVIATHAN SKIES", 54, p.Calm), Missions(), Say($"{m.Name}   ·   {Regions.Name(m.Region)}, dawn", 24, p.Goal), Say(m.Briefing), Say(m.Tip, 17, new("9fb8ae")));
                 var jets = new HBoxContainer(); var about = Say(PlayerJet.All[settings.Jet].About, 17, new("9fb8ae")); var one = new ButtonGroup();
                 for (int i = 0; i < PlayerJet.All.Length; i++) { int n = i; var b = new Button { Text = PlayerJet.All[i].Name, ToggleMode = true, ButtonGroup = one, ButtonPressed = i == settings.Jet, SizeFlagsHorizontal = SizeFlags.ExpandFill }; b.Pressed += () => { settings.Jet = n; about.Text = PlayerJet.All[n].About; Save(); }; jets.AddChild(b); }
                 Add(jets, about, Pick("Enemy skill", Array.ConvertAll(Level.All, l => l.Label), settings.Level, i => settings.Level = i), Press("Take off", () => Fly(), true));
-                if (settings.Best > 0) Add(Say($"Best: {settings.Best}, rank {settings.BestRank}", 17, p.Goal));
+                if (settings.Bests.TryGetValue(m.Id, out var record)) Add(Say($"Best: {record.Score}, rank {record.Rank}", 17, p.Goal));
                 Add(Press("Controls", () => Show(Page.Controls)), Press("Settings", () => Show(Page.Settings)), Press("Quit", () => Quit()));
                 break;
             case Page.Paused:
                 Add(Say("PAUSED", 54, p.Calm), Say(m.Tip, 17, new("9fb8ae")), Press("Continue", () => Continue(), true), Press("Start again", () => Fly()), Press("Controls", () => Show(Page.Controls)), Press("Settings", () => Show(Page.Settings)), Press("Quit", () => Quit()));
                 break;
             case Page.Result when Last is { } r:
-                Add(Say("MISSION COMPLETE", 40, p.Calm), Say($"{r.Rank}", 120, p.Goal));
+                Add(Say(r.Lost ? "ALL TRUCKS LOST" : "MISSION COMPLETE", 40, r.Lost ? p.Danger : p.Calm), Say(r.Lost ? "The road is quiet. Tell the drivers sooner: stop under bombs, hide when they are hunted, run when the road is clear." : $"{r.Rank}", r.Lost ? 20 : 120, p.Goal));
+                if (r.Trucks > 0) { var l = Say($"{r.Saved} of {r.Trucks}", 22); l.HorizontalAlignment = HorizontalAlignment.Right; Add(Row("Trucks brought home", l)); }
+                if (r.Rival) Add(Say("You shot down FROST. Nobody will believe this.", 18, p.Goal));
                 foreach (var (a, b) in new (string, string)[] { ("Your kills", $"{r.Kills}"), ("Points", $"{r.Points}"), ($"Time bonus ({(int)r.Time / 60}:{(int)r.Time % 60:00})", $"+{r.Bonus}"), ($"Times shot down: {r.Deaths}", $"-{r.Deaths * Mission.DeathCost}"), (Best ? "Total: a new best" : "Total", $"{r.Score:0}") }) { var l = Say(b, 22); l.HorizontalAlignment = HorizontalAlignment.Right; Add(Row(a, l)); }
-                Add(Press("Fly it again", () => Fly(), true), Press("Start screen", () => { Last = null; Show(Page.Home); }), Press("Quit", () => Quit()));
+                int next = settings.Mission + 1; bool on = !r.Lost && next < Mission.All.Length; if (on) Add(Press($"Next: {Mission.All[next].Name}", () => { settings.Mission = next; settings.Save(); Last = null; Show(Page.Home); Picked(); }, true));
+                if (CanRetry) Add(Press("Back to the start of this stage", () => Retry(), true));
+                Add(Press("Fly it again", () => Fly(), !on && !CanRetry), Press("Start screen", () => { Last = null; Show(Page.Home); }), Press("Quit", () => Quit()));
                 break;
             case Page.Settings:
                 var s = settings; var names = Array.ConvertAll(Palette.All, c => c.Name);
@@ -100,7 +121,7 @@ public sealed partial class Menu : Control
                 {
                     ("", "Keyboard and mouse", "Gamepad"), ("Bank left, right", "A, D", "Left stick"), ("Climb, dive", "S, W or mouse", "Left stick"), ("Yaw", "Q, E or mouse", "LB, RB"), ("Full power", "Space", "RT"), ("Brake", "Ctrl or C", "LT"), ("High-G turn", "Shift with a turn", "RT + LT"), ("Fly level", "Z", "LB + RB"),
                     ("Gun", "Left mouse or J", "A"), ("Missile", "Right mouse or L", "B"), ("Change missile", "Wheel, G or 1 to 3", "X"), ("Flares", "X", "Both sticks"), ("Next target", "T or middle mouse", "Y"), ("Look at target", "Hold T", "Hold Y"), ("Look around", "Hold F and mouse", "Right stick"),
-                    ("Wingman: attack, free, cover", "Arrows up, left, down", "D-pad"), ("Wingman missiles", "Arrow right", "D-pad right"), ("Nose view", "V", "Right stick press"), ("Start again", "R", "Back"), ("Pause", "Esc or P", "Start"),
+                    ("Wingman: attack, free, cover", "Arrows up, left, down", "D-pad"), ("Wingman missiles", "Arrow right", "D-pad right"), ("Trucks: run, stop, hide", "4, 5, 6", "Hold Y, D-pad right, down, left"), ("Nose view", "V", "Right stick press"), ("Start again", "R", "Back"), ("Pause", "Esc or P", "Start"),
                 }) { bool head = what == ""; grid.AddChild(Say2(what, new("9fb8ae"))); grid.AddChild(Say2(keys, head ? p.Goal : ink())); grid.AddChild(Say2(pad, head ? p.Goal : ink())); }
                 Add(grid, Press("Back", () => Show(came), true));
                 break;

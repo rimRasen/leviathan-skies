@@ -15,10 +15,11 @@ public sealed record BossGone(Vec Pos) : GameEvent;
 public sealed record MissionDone(Result Result) : GameEvent;
 /// <summary>Something said on the radio: who speaks, and which line of data/Lines.cs. To: only this player hears it, or null for everyone.</summary>
 public sealed record Radio(Speaker Who, string Line, Seat? To) : GameEvent;
-public enum Speaker { Rook, Command }
+public enum Speaker { Rook, Command, Convoy }
+public sealed record RivalCame(Fighter Who) : GameEvent;
 
 /// <summary>Plain numbers, so whatever comes after a battle doesn't need the battle itself.</summary>
-public sealed record Result(Rank Rank, double Score, int Points, int Bonus, int Deaths, double Time, int Kills);
+public sealed record Result(Rank Rank, double Score, int Points, int Bonus, int Deaths, double Time, int Kills, bool Lost = false, int Saved = 0, int Trucks = 0, bool Rival = false);
 
 /// <summary>What a player asks for this step.</summary>
 public struct Orders { public Controls Controls; public Trigger Trigger; }
@@ -60,6 +61,8 @@ public sealed class World
     /// <summary>The leviathan, in missions that have one.</summary>
     public readonly Boss? Boss;
     public readonly List<GameEvent> Events = [];
+    /// <summary>The trucks, in missions that have them.</summary>
+    public readonly Convoy? Convoy;
     public int Score; // by the whole flight
     /// <summary>Kills in quick succession multiply the points.</summary>
     public int Chain;
@@ -71,13 +74,16 @@ public sealed class World
     public Result? Result;
     private double stageStart, waveWait = 3;
     private bool active;       // the current stage's targets are out
+    private double firstStage, rivalWait = 45; // how long the first stage took, and how long the end waits for the rival
+    private bool rivalDown;
+    private int contacts;      // unknown aircraft sent so far in this stage
     private int launched;      // fighters sent out by the leviathan so far
     private int doorCall;      // what was last said about its doors: 1 open, 2 about to shut
 
-    public World(Mission mission, IEnumerable<PlayerJet> players, FlightTuning? flight = null, AssistTuning? assist = null)
+    public World(Mission mission, IEnumerable<PlayerJet> players, FlightTuning? flight = null, AssistTuning? assist = null, uint seed = 12345)
     {
         Mission = mission;
-        Combat = new(flight ?? new(), assist ?? new());
+        Combat = new(flight ?? new(), assist ?? new(), seed);
         foreach (var own in players)
         {
             var f = Combat.Add(new Jet(Vec.Zero), 0, Kind.Player);
@@ -87,6 +93,7 @@ public sealed class World
             Seats.Add(new() { Fighter = f, Wingman = wing, Own = own });
         }
         if (mission.Boss is { } b) Combat.Hull = Boss = new Boss(b.Is, new Vec(b.X, b.Is.Height, b.Z), b.Heading);
+        if (mission.Convoy is { } c) Combat.Convoy = Convoy = new Convoy(c.Road, c.Trucks, Combat);
         foreach (var s in Seats) Enter(s);
     }
 
@@ -96,9 +103,14 @@ public sealed class World
     public int Deaths => Seats.Sum(s => s.Deaths);
     public IEnumerable<Fighter> Enemies => Combat.Fighters.Where(f => f.Team == 1 && f.Alive);
 
-    /// <summary>Behind the leviathan, out of reach of its guns, or where the mission says. Several players start side by side.</summary>
+    /// <summary>Behind the convoy, or behind the leviathan, out of reach of its guns, or where the mission says. Several players start side by side.</summary>
     private Jet StartJet(Seat s)
     {
+        if (Convoy != null)
+        {
+            var (at, way) = Convoy.Road.Place(Convoy.Middle); Vec spot = at - way * 1800 + new Vec(-way.Z, 0, way.X) * (Seats.IndexOf(s) * 120);
+            return new Jet(spot with { Y = Math.Max(at.Y, Land.Height(spot.X, spot.Z)) + 700 }, Math.Atan2(way.X, -way.Z), Combat.Flight.CruiseSpeed);
+        }
         Vec path = Boss?.Path ?? new Vec(Math.Sin(Mission.Start.Heading), 0, -Math.Cos(Mission.Start.Heading)), pos = Boss?.Ahead(-4500) ?? Mission.Start.Pos, side = new(-path.Z, 0, path.X);
         pos += side * (Seats.IndexOf(s) * 120);
         pos = pos with { Y = Math.Max(pos.Y, Land.Height(pos.X, pos.Z) + 500) };
@@ -118,9 +130,9 @@ public sealed class World
     {
         var down = Seats.Where(s => s.Down <= 0).ToList();
         foreach (var s in down) Combat.Rearm(s.Fighter, StartJet(s));
-        Combat.Missiles.Clear(); Combat.Bullets.Clear();
+        Combat.Missiles.Clear(); Combat.Bullets.Clear(); Combat.Bombs.Clear();
         Combat.Fighters.RemoveAll(f => f.Left);
-        if (active) PlaceGroup([.. Enemies]);
+        if (active) PlaceGroup([.. Enemies.Where(f => f.Kind != Kind.Ox || Convoy == null)]); // bombers keep coming
         foreach (var s in down) Enter(s);
     }
 
@@ -136,6 +148,7 @@ public sealed class World
     private void PlaceGroup(List<Fighter> all)
     {
         var group = all.Where(f => !f.Ground).ToList();
+        if (Convoy != null) { PlaceAround(Convoy, group); return; }
         Jet p = Seats[0].Jet; double limit = Land.AreaHalf - 4000; Vec ahead = new Vec(p.Path.X, 0, p.Path.Z).Normal;
         // The first group appears nearly ahead; later ones from anywhere but directly behind.
         double spread = StageNumber <= 1 ? 0.45 : 1.9, bearing = (Combat.Random() - 0.5) * 2 * spread;
@@ -165,6 +178,40 @@ public sealed class World
         }
     }
 
+    /// <summary>Around the convoy: raiders and fighters some way off, bombers further out. All of a kind come from one side.</summary>
+    private void PlaceAround(Convoy convoy, List<Fighter> all)
+    {
+        Vec middle = convoy.Road.Place(convoy.Middle).Pos;
+        foreach (var kind in all.GroupBy(f => f.Kind))
+        {
+            double side = Combat.Random() * Math.PI * 2, far = kind.Key switch { Kind.Ox => 8500, Kind.Airliner => 9000, _ => 6000 };
+            Vec back = new(-Math.Sin(side), 0, Math.Cos(side)), right = back.Cross(Vec.Up); int i = 0;
+            foreach (var f in kind)
+            {
+                int row = (i + 1) / 2; Vec slot = new((i % 2 == 1 ? 1 : -1) * row * (kind.Key == Kind.Ox ? 260 : 90), 0, -row * 90), pos = middle - back * far + right * slot.X + back * slot.Z;
+                pos = pos with { Y = Land.Height(pos.X, pos.Z) + (kind.Key switch { Kind.Ox => 900, Kind.Airliner => 1800, _ => 1200 }) };
+                double hp = f.Hp; Combat.Rearm(f, new Jet(pos, Math.Atan2(back.X, -back.Z), kind.Key is Kind.Ox or Kind.Airliner ? 170 : 240)); f.Hp = hp;
+                f.Mind!.Leader = i > 0 ? kind.First() : null; f.Mind.Slot = slot; f.Mind.Aim = back; i++;
+            }
+        }
+    }
+    /// <summary>Aircraft that show up with nobody knowing what they are, until a player has a look.</summary>
+    private void Unknowns(Stage now)
+    {
+        if (contacts < now.Contacts.Length && StageTime > now.Contacts[contacts].After)
+        {
+            var kind = now.Contacts[contacts++].Kind; var f = Combat.Add(new Jet(Vec.Zero), kind == Kind.Airliner ? 2 : 1, kind);
+            f.Unknown = true; PlaceGroup([f]); SayAll("unknown");
+        }
+        foreach (var f in Combat.Fighters) if (f.Alive && f.Unknown && Steps % 6 == 0)
+            foreach (var s in Seats) if (s.Down <= 0 && f.Cover < 0.7 && (f.Jet.Pos - s.Jet.Pos).Length < Rules.KnowRange && Combat.Sees(s.Fighter, f))
+            {
+                f.Unknown = false; Score += Rules.KnowWorth;
+                if (f.Team == 2) foreach (var o in Seats) { if (o.Fighter.Target == f) { o.Fighter.Target = null; o.Fighter.Lock = 0; } o.Fighter.Locks.RemoveAll(l => l.On == f); }
+                Events.Add(new Recognised(s.Fighter, f)); SayAll(f.Team == 2 ? "civilian" : "it-is-hostile"); break;
+            }
+    }
+
     /// <summary>Runs the stages of the mission in order.</summary>
     private void RunMission()
     {
@@ -173,6 +220,9 @@ public sealed class World
         if (active)
         {
             var now = Stage!;
+            if (Convoy is { Trucks.Count: 0, Home: 0 }) { Finish(lost: true); return; }
+            Unknowns(now);
+            if (Steps % 60 == 0 && Convoy != null) Combat.Fighters.RemoveAll(f => (f.Left || f.Team == 2) && Seats.TrueForAll(s => (f.Jet.Pos - s.Jet.Pos).Length > 9000) && (f.Jet.Pos - Convoy.Road.Place(Convoy.Middle).Pos).Length > 10000 && Drops(f));
             if (now.Launches is { } l && Boss != null) Launch(l, Boss);
             if (now.Hull == HullState.Open && Boss != null) CallDoors(Boss);
             if (now.Seconds > 0 && StageTime > now.Seconds) foreach (var f in Needed()) f.Left = true;
@@ -183,6 +233,14 @@ public sealed class World
                 Events.Add(new Ignited());
                 foreach (var s in Seats) Say(s, s.Inside ? "ignited-inside" : "ignited", true);
             }
+            if (rivalWait > 0 && StageNumber + 1 == Mission.Stages.Length && Combat.Fighters.Find(f => f.Name != null && f.Alive) is { } last)
+            {
+                // The job is done, but he is still here. The clock stops while you settle it.
+                if (rivalWait == 45) SayAll("rival-stays");
+                rivalWait -= Tick; Clock -= Tick;
+                return;
+            }
+            if (StageNumber == 0) firstStage = StageTime;
             active = false; waveWait = 3;
             if (StageNumber + 1 == Mission.Stages.Length) { Finish(); return; }
             Events.Add(new StageCleared());
@@ -200,16 +258,21 @@ public sealed class World
         }
         if (stage.Hull == HullState.Burning) { Boss?.Ignite(); foreach (var f in Enemies.ToList()) if (f.Mount != null) Combat.Destroy(f, null); }
         if (stage.Launches is { } launches) { var bays = group.Where(f => f.Kind == Kind.Bay).ToList(); for (int i = 0; i < bays.Count; i++) bays[i].Rails[0] = 5 + i * launches.Every / bays.Count; }
+        foreach (var f in group) f.Raids = stage.Raids.Contains(f.Kind);
+        contacts = 0; Rival? rival = StageNumber > 0 && StageNumber + 1 == Mission.Stages.Length && firstStage <= Mission.Rival?.Within ? Mission.Rival : null;
+        if (rival != null) { var f = Combat.Add(new Jet(Vec.Zero), 1, Kind.Ace); f.Name = rival.Name; f.Own = rival.Style; group.Add(f); Events.Add(new RivalCame(f)); }
         PlaceGroup(group);
+        if (Convoy != null) foreach (var r in stage.Road) { double at = r.Chasing ? Convoy.Front + r.At : r.At; Convoy.Join(Combat, r.Kind, 1, Math.Max(0, at), r.Side, Convoy.CarSpeed).Ride!.Parked = !r.Chasing; }
         active = true;
         Resupply();
         Events.Add(new StageBegan(stage));
         if (stage.Radio != null) SayAll(stage.Radio);
+        if (rival != null) SayAll(rival.Radio);
     }
     /// <summary>What still has to be destroyed in this stage.</summary>
     public List<Fighter> Needed()
     {
-        return Stage is { } stage && !stage.Goal.Met(this) ? [.. Enemies.Where(f => !f.Left && stage.Goal.Wants(f.Kind))] : [];
+        return Stage is { } stage && !stage.Goal.Met(this) ? [.. Enemies.Where(f => !f.Left && !f.Unknown && f.Name == null && stage.Goal.Wants(f.Kind))] : [];
     }
     /// <summary>Living bays send out fighters. After the first few these are worth nothing, so waiting for more never pays.</summary>
     private void Launch(Launches l, Boss boss)
@@ -241,10 +304,12 @@ public sealed class World
         if (s.Inside && !was && !Boss.Burning) Once(s, "inside");
         if (was && !s.Inside && d.Z <= t.Bow) Once(s, Boss.Burning ? "escaped" : "through");
     }
-    private void Finish()
+    /// <summary>Takes someone out of the battle, and out of everybody's sights.</summary>
+    private bool Drops(Fighter f) { Combat.Forget(f); return true; }
+    private void Finish(bool lost = false)
     {
-        double bonus = Math.Floor(Mission.TimeBonus * M.Clamp((2.5 * Mission.Par - Clock) / (1.5 * Mission.Par), 0, 1) / 10 + 0.5) * 10, score = Math.Max(0, Score + bonus - Deaths * Mission.DeathCost);
-        Result = new(Mission.RankFor(score), score, Score, (int)bonus, Deaths, Clock, Seats.Sum(s => s.Kills));
+        double bonus = lost ? 0 : Math.Floor(Mission.TimeBonus * M.Clamp((2.5 * Mission.Par - Clock) / (1.5 * Mission.Par), 0, 1) / 10 + 0.5) * 10, score = Math.Max(0, Score + bonus - Deaths * Mission.DeathCost);
+        Result = new(lost ? Rank.C : Mission.RankFor(score), score, Score, (int)bonus, Deaths, Clock, Seats.Sum(s => s.Kills), lost, Convoy?.Home ?? 0, Convoy?.Size ?? 0, rivalDown);
         if (Boss != null)
         {
             Boss.Falling = true;
@@ -252,6 +317,7 @@ public sealed class World
             Events.Add(new BossDown());
             SayAll("breaking");
         }
+        if (Convoy != null) SayAll(lost ? "convoy-lost" : Convoy.Lost == 0 ? "convoy-all" : "convoy-some");
         Events.Add(new MissionDone(Result));
     }
     /// <summary>A new stage brings the wingman, flares and some repairs back.</summary>
@@ -282,6 +348,11 @@ public sealed class World
 
     public void GiveOrder(Seat s, Order order) { if (s.Wingman == null) return; s.Wingman.Order = order; Rook(s, order switch { Order.Focus => "order-focus", Order.Cover => "order-cover", _ => "order-free" }, true); }
     public void ToggleWingmanMissiles(Seat s) { if (s.Wingman == null) return; s.Wingman.MissilesFree = !s.Wingman.MissilesFree; Rook(s, s.Wingman.MissilesFree ? "missiles-free" : "guns-only", true); }
+    public void TellConvoy(Seat s, ConvoyOrder order)
+    {
+        if (Convoy is not { Trucks.Count: > 0 } c || Result != null) return;
+        c.Tell(order); Speak(s, Speaker.Convoy, order switch { ConvoyOrder.Stop => "convoy-stop", ConvoyOrder.Hide => "convoy-hide", _ => "convoy-run" }, true);
+    }
     /// <summary>Steps through the missile types.</summary>
     public void SwitchWeapon(Seat s, int step) { var l = s.Fighter.Loadout; Combat.Select(s.Fighter, l[(Array.IndexOf(l, s.Fighter.Weapon) + step + l.Length) % l.Length]); }
     public void PickWeapon(Seat s, int n) { var l = s.Fighter.Loadout; if (n < l.Length) Combat.Select(s.Fighter, l[n]); }
@@ -294,6 +365,7 @@ public sealed class World
         if (e is Destroyed { On.Team: 1 } d)
         {
             if (SeatOf(d.By) is { } killer) killer.Kills++;
+            if (d.On.Name != null) { rivalDown = true; SayAll("rival-down"); }
             if (d.By != null)
             {
                 Chain = ChainTime > 0 ? Math.Min(Rules.ChainMax, Chain + 1) : 1;
@@ -301,11 +373,17 @@ public sealed class World
                 Score += (d.On.Worth ?? d.On.Kind.Points()) * Chain;
                 int left = Enemies.Count(f => f.Kind == d.On.Kind);
                 string? line = (d.On.Kind, left) switch { (Kind.Reactor, 1) => "one-reactor", (Kind.Bay, 2) => "two-bays", (Kind.Vent, 3) => "half-vents", _ => null };
-                if (line != null) SayAll(line);
+                if (d.On.Name != null) { }
+                else if (line != null) SayAll(line);
                 else if (LeaderOf(d.By) is { } leader) Rook(leader, "splash", true);
                 else if (SeatOf(d.By) is { } s) Say(s, "good-kill");
             }
         }
+        else if (e is Destroyed { On.Team: 2 } c) { if (c.By?.Team == 0) { Score -= Rules.CivilianCost; SayAll("shot-civilian"); } }
+        else if (e is Destroyed { On.Kind: Kind.Truck }) { foreach (var s in Seats) Speak(s, Speaker.Convoy, Convoy!.Trucks.Count(t => t.Alive) is var n && n == 1 ? "last-truck" : "truck-lost", n == 1); }
+        else if (e is GotHome) { Score += Rules.TruckWorth; if (Convoy!.Home == 1) foreach (var s in Seats) Speak(s, Speaker.Convoy, "first-home", true); }
+        else if (e is BombsAway) SayAll("bombs");
+        else if (e is Charge g) { if (SeatOf(g.By.Target) is { } s) Say(s, "charge", true); }
         else if (e is Destroyed w && LeaderOf(w.On) is { } lost) Events.Add(new Radio(Speaker.Rook, "rook-out", lost));
         else if (e is Trick t) { foreach (var s in Seats) if (t.Cloud ? s.Fighter.Target == t.By : t.By.Target == s.Fighter) Say(s, t.Cloud ? "cloud-run" : "turning", !t.Cloud); }
         else if (e is Launched l && LeaderOf(l.By) is { } a) Rook(a, "rook-missile");
@@ -332,6 +410,7 @@ public sealed class World
         }
         if (Boss is { Gone: false }) Boss.Step(Tick, Combat.Fighters);
         if (Boss is { Gone: true } && Combat.Fighters.RemoveAll(f => f.Mount != null) > 0) Events.Add(new BossGone(Boss.Pos));
+        if (Result == null) Convoy?.Step(Tick, Combat);
         Combat.Step(Tick);
         foreach (var e in Combat.Events) { Events.Add(e); Report(e); }
         Combat.Events.Clear();

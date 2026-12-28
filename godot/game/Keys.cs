@@ -15,6 +15,7 @@ public sealed class Keys(Settings settings)
         ["gun"] = [Key.J, MouseButton.Left, JoyButton.A], ["missile"] = [Key.L, MouseButton.Right, JoyButton.B], ["flares"] = [Key.X], ["target"] = [Key.T, MouseButton.Middle, JoyButton.Y],
         ["weapon"] = [Key.G, MouseButton.WheelDown, JoyButton.X], ["weapon_back"] = [MouseButton.WheelUp], ["weapon_1"] = [Key.Key1], ["weapon_2"] = [Key.Key2], ["weapon_3"] = [Key.Key3],
         ["order_focus"] = [Key.Up, JoyButton.DpadUp], ["order_free"] = [Key.Left, JoyButton.DpadLeft], ["order_cover"] = [Key.Down, JoyButton.DpadDown], ["order_missiles"] = [Key.Right, JoyButton.DpadRight],
+        ["convoy_run"] = [Key.Key4], ["convoy_stop"] = [Key.Key5], ["convoy_hide"] = [Key.Key6],
         ["view"] = [Key.V, JoyButton.RightStick], ["again"] = [Key.R, JoyButton.Back], ["pause"] = [Key.P, Key.Escape, JoyButton.Start],
     };
     public static void Register()
@@ -46,6 +47,8 @@ public sealed class Keys(Settings settings)
         }
     }
     private Axis pitch = new(1.6), turn = new(1.1); private Vector2 moved, free; private double keyX, keyY, held; private Trigger pressed; private bool pad;
+    /// <summary>A gamepad was used last.</summary>
+    public bool Pad => pad;
     /// <summary>Which way to look, -1 to 1 each way.</summary>
     public Vector2 Look { get; private set; }
     /// <summary>Target button held: look at the target.</summary>

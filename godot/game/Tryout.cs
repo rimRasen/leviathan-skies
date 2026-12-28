@@ -25,6 +25,11 @@ public sealed partial class Tryout(Func<string> state) : Node
         Press(Key.Space, true); Press(Key.S, true); Press(Key.J, true); yield return 2; Press(Key.L, true); yield return 1; foreach (var k in new[] { Key.Space, Key.S, Key.J, Key.L }) Press(k, false);
         Want("flying"); Press(Key.Escape, true); yield return 0.2; Press(Key.Escape, false); yield return 0.3; Want("menu Paused");
         Press(Key.Escape, true); yield return 0.2; Press(Key.Escape, false); yield return 0.3; Want("flying");
+        if (state().Contains("trucks"))
+        {
+            // Does the convoy hear its orders?
+            foreach (var (key, order) in new[] { (Key.Key5, "Stop"), (Key.Key6, "Hide"), (Key.Key4, "Run") }) { Press(key, true); yield return 0.2; Press(key, false); yield return 0.3; if (!state().Contains($"trucks {order}")) Want($"trucks {order}"); }
+        }
         Press(Key.V, true); yield return 0.2; Press(Key.V, false); yield return 1; Press(Key.V, true); yield return 0.2; Press(Key.V, false);
         Press(Key.R, true); yield return 0.2; Press(Key.R, false); yield return 0.3; while (state() == "loading") yield return 0.2; yield return 0.5; Want("flying"); GD.Print("tryout: all good");
     }
