@@ -17,7 +17,7 @@ public static class Snapshot
     public static World Copy(World world) => (World)Copy(world, new(ReferenceEqualityComparer.Instance))!;
 
     private static bool Shared(Type t) => t.IsPrimitive || t.IsEnum || t == typeof(string) || typeof(Delegate).IsAssignableFrom(t) || typeof(Type).IsAssignableFrom(t)
-        || t == typeof(Mission) || t == typeof(Stage) || t == typeof(Design) || t == typeof(Arm) || t == typeof(Level) || t == typeof(PlayerJet) || t == typeof(FlightTuning) || t == typeof(AssistTuning) || typeof(Goal).IsAssignableFrom(t)
+        || t == typeof(Mission) || t == typeof(Stage) || t == typeof(Design) || t == typeof(Arm) || t == typeof(Level) || t == typeof(PlayerJet) || t == typeof(PilotType) || t == typeof(Road) || t == typeof(FlightTuning) || t == typeof(AssistTuning) || typeof(Goal).IsAssignableFrom(t)
         || (t.Namespace?.StartsWith("System") == true && t.Name.Contains("Comparer"));
 
     private static object? Copy(object? from, Dictionary<object, object> done)

@@ -25,6 +25,12 @@ public sealed class Mind
     public double BreakWait;    // seconds until it can make another hard break
     /// <summary>Following someone low: whether it is, seconds until it looks at the ground again, and the way round it found.</summary>
     public bool Low; public double Look; public Vec? Way;
+    /// <summary>Seconds left of fighting back before a raider returns to the convoy.</summary>
+    public double Angry;
+    /// <summary>Bombs: how many rows are left, how many of this row, and seconds to the next one.</summary>
+    public int Loads = Rules.BombLoads, Row; public double Drop;
+    /// <summary>Seconds until the next head-on charge at the same player.</summary>
+    public double ChargeWait;
     public void Set(Mood mood) { if (Mood != mood) { Mood = mood; Time = 0; } }
 }
 
@@ -109,6 +115,10 @@ public static class Ai
             m.BreakWait = Rules.BreakRest;
             return true;
         }
+        m.ChargeWait -= dt; m.Angry -= dt;
+        if (type.Cruises) return Cruise(f, combat);
+        if (type.Bombs) return Bomb(f, type, combat, dt);
+        if (f.Raids && Strafe(f, type, combat, dt) is { } pass) return pass;
         return type.Runner ? Run(f, type, combat, BreaksFrom) : Dogfight(f, type, combat, dt, nerve, BreaksFrom);
     }
 
@@ -130,6 +140,73 @@ public static class Ai
         c.Throttle = 0.65;
         if (close) { aim = (jet.Path + new Vec(-jet.Path.Z * m.Side * 1.5, 0, jet.Path.X * m.Side * 1.5)).Normal; c.HighG = m.Breaks; }
         c.Aim = combat.Hull?.WayRound(jet.Pos, jet.Path, jet.Speed, [1, 2]) ?? aim;
+        return (c, t);
+    }
+
+    /// <summary>Straight and level, well above the ground.</summary>
+    private static (Controls, Trigger) Cruise(Fighter f, Combat combat) => (Level(f.Jet, f.Mind!.Aim, 1800, 0.35, combat), new());
+    private static Controls Level(Jet jet, Vec way, double height, double throttle, Combat combat)
+    {
+        var c = Controls.Neutral; double ground = Math.Max(Land.Height(jet.Pos.X, jet.Pos.Z), Land.Height(jet.Pos.X + jet.Path.X * 2500, jet.Pos.Z + jet.Path.Z * 2500));
+        Vec aim = new Vec(way.X, 0, way.Z).Normal; aim = (aim + new Vec(0, M.Clamp((ground + height - jet.Pos.Y) / 900, -0.35, 0.6), 0)).Normal;
+        c.Aim = combat.Hull?.WayRound(jet.Pos, jet.Path, jet.Speed, [1, 2, 3]) ?? aim; c.Throttle = jet.Speed < 120 ? 1 : throttle;
+        return c;
+    }
+
+    /// <summary>A bomber: level at the place where the first trucks will be when the bombs land, then away and round again. With nothing left to drop it goes home.</summary>
+    private static (Controls, Trigger) Bomb(Fighter f, PilotType type, Combat combat, double dt)
+    {
+        const double height = 750;
+        Mind m = f.Mind!; Jet jet = f.Jet; var t = new Trigger(); Vec way = jet.Path;
+        if (combat.Threat(f) is { } threat && m.Judged != threat && (threat.Pos - jet.Pos).Length < 1000) { m.Judged = threat; t.Flares = combat.Random() < type.FlareChance; }
+        if (m.Row > 0) { if ((m.Drop -= dt) <= 0) { m.Drop = Rules.BombGap; combat.Drop(f, m.Row == Rules.BombRow); if (--m.Row == 0) { m.Loads--; m.Set(Mood.Extend); } } }
+        else if (m.Mood == Mood.Extend && m.Loads > 0) { if (m.Time > 11) m.Set(Mood.Attack); }
+        else if (m.Loads > 0 && combat.Convoy is { } convoy)
+        {
+            // Three at the front, so that a stop saves everyone: behind the place there is nobody.
+            var prey = convoy.Trucks.Take(3).Where(o => o.Ride is { Hidden: false }).MinBy(o => o.Id * 7 % 3 + (f.Id + o.Id) % 3);
+            var (spot, _) = prey != null ? (prey.Jet.Pos, Vec.Zero) : convoy.Road.Place(convoy.Front);
+            double falls = Math.Sqrt(2 * Math.Max(50, jet.Pos.Y - spot.Y) / Rules.Fall);
+            if (prey != null) spot = convoy.Road.Place(prey.Ride!.At + prey.Ride.Speed * falls, prey.Ride.Side).Pos;
+            way = new Vec(spot.X - jet.Pos.X, 0, spot.Z - jet.Pos.Z);
+            double left = way.Length - jet.Speed * (falls + Rules.BombGap * (Rules.BombRow - 1) / 2), off = way.Length * Math.Sqrt(Math.Max(0, 1 - Math.Pow(way.Normal.Dot(new Vec(jet.Path.X, 0, jet.Path.Z).Normal), 2)));
+            bool ahead = way.Dot(jet.Path) > 0;
+            if (prey == null && left < 0) m.Set(Mood.Extend); // nobody to be seen: once round
+            else if (ahead && left < 0 && left > -400 && off < 70) { m.Row = Rules.BombRow; m.Drop = 0; }
+            else if (left < -400 || (left < 0 && !ahead)) m.Set(Mood.Extend);
+        }
+        else if (m.Time > 25) f.Left = true;
+        return (Level(jet, way, height, 0.35, combat), t);
+    }
+
+    /// <summary>Gun passes at the trucks. Null when it fights back instead, or can't see any.</summary>
+    private static (Controls, Trigger)? Strafe(Fighter f, PilotType type, Combat combat, double dt)
+    {
+        Mind m = f.Mind!; Jet jet = f.Jet;
+        if (m.Angry > 0 || combat.Convoy is not { } convoy) return null;
+        if (combat.Threat(f) is { } threat && (threat.Pos - jet.Pos).Length < 1500 && m.Judged != threat) { m.Angry = 9; return null; } // the dogfighter in it decides what to do about that
+        bool bothered = false;
+        foreach (var o in combat.FoesOf(f)) if (!o.Ground) { Vec to = jet.Pos - o.Jet.Pos; double d = to.Length; if (d < 900 && to.Dot(o.Jet.Rot.Nose) > 0.94 * d) bothered = true; }
+        if (bothered && (m.Think -= dt) <= 0) { m.Think = type.Reaction * 2; if (combat.Random() < 0.4) { m.Angry = 12; m.Set(Mood.Recover); return null; } }
+        var prey = f.Target is { Kind: Kind.Truck, Alive: true, Ride.Hidden: false } same ? same : Nearest(convoy.Trucks.Where(o => !o.Ride!.Hidden && combat.Attackers(o, f) == 0), f) ?? Nearest(convoy.Trucks.Where(o => !o.Ride!.Hidden), f);
+        if (prey == null) return null;
+        if (f.Target != prey) { f.Target = prey; f.Lock = 0; }
+        if (m.Mood is not (Mood.Attack or Mood.Extend)) { m.Set(Mood.Attack); m.Side = combat.Random() < 0.5 ? -1 : 1; }
+        Vec gap = prey.Jet.Pos - jet.Pos; double range = gap.Length, flat = gap.Flat; var t = new Trigger(); Controls c;
+        if (m.Mood == Mood.Extend)
+        {
+            Vec away = new Vec(jet.Path.X, 0, jet.Path.Z).Normal; c = Level(jet, away + away.Cross(Vec.Up) * (0.25 * m.Side), 600, 1, combat);
+            if (m.Time > 9) m.Set(Mood.Attack);
+        }
+        else if (flat > 2300) c = Level(jet, gap, 600, 0.8, combat);
+        else
+        {
+            Vec lead = Combat.LeadPoint(f, prey, Weapons.GunSpeed) - jet.Pos; c = Controls.Neutral; c.Aim = lead.Normal; c.Throttle = 0.45;
+            t.Gun = range < 950 && jet.Rot.Nose.Dot(lead.Normal) > 0.9988;
+            if (range < 430 || (flat < 600 && gap.Normal.Dot(jet.Path) < 0.5)) { m.Set(Mood.Extend); m.Side = -m.Side; }
+        }
+        if ((m.Look -= dt) <= 0) { m.Look = 0.1; m.Way = LowFly.PullOut(jet, c.Aim!.Value, 0.6 * Jet.MaxTurnRate(jet.Speed, combat.Flight) * type.Turn); }
+        if (m.Way is { } w) { c.Aim = w; t.Gun = false; if (m.Mood == Mood.Attack && flat < 900) m.Set(Mood.Extend); }
         return (c, t);
     }
 
@@ -162,7 +239,8 @@ public static class Ai
                 // Someone busy with another target only scares it up close, so its friends are free to come for you.
                 return !o.Ground && d < (f.Team == 0 ? 1300 : o.Target == f ? 2700 : 600) && to.Dot(o.Jet.Rot.Nose) > 0.94 * d && o.Jet.Path.Dot(to) > -0.2 * d;
             });
-            bool free = (m.Mood == Mood.Attack && m.Commit <= 0) || m.Mood is Mood.Hold or Mood.Formation;
+            bool charging = type.Slashes && f.Target != null && nose.Dot((f.Target.Jet.Pos - jet.Pos).Normal) > 0.9;
+            bool free = (m.Mood == Mood.Attack && m.Commit <= 0 && !charging) || m.Mood is Mood.Hold or Mood.Formation;
             if (hunter != null && free && type.Moves.Length > 0 && m.Time > 0.6) StartDefending(f, hunter, type, combat);
             if (m.Mood == Mood.Defend)
             {
@@ -182,17 +260,17 @@ public static class Ai
                 }
             }
             else if (m.Mood == Mood.Recover) { if (m.Time > 2.2) Engage(f, combat); }
-            else if (m.Mood == Mood.Extend) { if (m.Time > 5) Engage(f, combat); }
+            else if (m.Mood == Mood.Extend) { if (m.Time > (type.Slashes ? 7 : 5)) Engage(f, combat); }
             else if (m.Mood == Mood.Hold) Engage(f, combat);
             else if (m.Mood == Mood.Attack)
             {
-                if (lost || range < (f.Target is { Ground: true } ? 900 : 350) || m.Time > 22) { m.Set(Mood.Extend); m.Side = combat.Random() < 0.5 ? -1 : 1; }
+                if (lost || range < (f.Target is { Ground: true } ? 900 : type.Slashes ? 700 : 350) || m.Time > (type.Slashes ? 14 : 22)) { m.Set(Mood.Extend); m.Side = combat.Random() < 0.5 ? -1 : 1; }
                 else if (f.Target == null || f.Team == 0) Engage(f, combat); // the wingman follows new orders at once
             }
             else if (close != null && (f.Team == 0 ? f.Order != Order.Free || Gap(f, close) < 7000 : m.Time > 3 && Gap(f, close) < 5500)) Engage(f, combat);
 
             if (m.Mood == Mood.Recover) m.Aim = flat;
-            else if (m.Mood == Mood.Extend) m.Aim = (flat + right * (0.5 * m.Side) + new Vec(0, 0.12, 0)).Normal;
+            else if (m.Mood == Mood.Extend) m.Aim = (flat + right * ((type.Slashes ? 0.15 : 0.5) * m.Side) + new Vec(0, 0.12, 0)).Normal;
             else if (m.Mood == Mood.Evade && threat != null) m.Aim = (threat.Dir.Cross(Vec.Up).Normal * m.Side + new Vec(0, -0.15, 0)).Normal;
             else if (m.Mood == Mood.Formation && m.Leader == null) m.Aim = (flat + right * 0.12).Normal;
         }
@@ -202,9 +280,9 @@ public static class Ai
         {
             Vec to = foe.Jet.Pos - jet.Pos; double range = to.Length; Vec dir = to * (1 / range), lead = Combat.LeadPoint(f, foe, Weapons.GunSpeed);
             double behind = foe.Jet.Path.Dot(dir); // 1: right on its tail, -1: face to face
-            bool swing = !foe.Ground && behind < type.ShotAngle && m.Commit <= 0 && range < 5000;
+            bool swing = !type.Slashes && !foe.Ground && behind < type.ShotAngle && m.Commit <= 0 && range < 5000;
             // Far away: straight at them. Close: lead for the gun. At a bad angle: lag, to stay behind.
-            Vec point = range < 900 ? lead : behind < 0.3 ? foe.Jet.Pos - foe.Jet.Path * 200 : foe.Jet.Pos, want = (point - jet.Pos).Normal;
+            Vec point = range < 900 || type.Slashes ? lead : behind < 0.3 ? foe.Jet.Pos - foe.Jet.Path * 200 : foe.Jet.Pos, want = (point - jet.Pos).Normal;
             if (swing)
             {
                 if ((m.Circling += dt) > type.Patience / nerve) { m.Circling = 0; m.Commit = 5; m.MissileWait = Math.Min(m.MissileWait, 0.5); }
@@ -214,6 +292,13 @@ public static class Ai
             }
             m.Aim = (m.Aim * (1 - dt * 3) + want * (dt * 3)).Normal;
             c.Throttle = range > 1800 ? 0.9 : range < 700 ? 0.45 : 0.6;
+            if (type.Slashes)
+            {
+                // Slows down to come round, then charges.
+                bool round = nose.Dot(dir) < 0.85 && jet.Speed > 190;
+                c.Brake = round ? 0.7 : 0; c.Throttle = round ? 0.2 : 1;
+                if (foe.Kind == Kind.Player && m.ChargeWait <= 0 && range < 3500 && nose.Dot(dir) > 0.97) { m.ChargeWait = 12; combat.Events.Add(new Charge(f)); }
+            }
             if ((f.Team == 1 || f.MissilesFree) && !swing && f.Lock >= 1 && range > 500 && m.MissileWait <= 0 && foe.ShotWait <= 0)
             {
                 t.Missile = true;
@@ -289,6 +374,12 @@ public static class Ai
             Vec p = jet.Pos + jet.Path * (jet.Speed * s);
             double room = f.Team == 0 || (m.Mood == Mood.Defend && m.Move == Move.Dive) ? 90 : LowFly.SafeFloor;
             if (p.Y < room || Land.Under(p.X, p.Y - room, p.Z)) { aim = new Vec(nose.X, M.Clamp(1.6 - s * 0.3, 0.5, 1.4), nose.Z).Normal; break; }
+        }
+        if (type.Slashes)
+        {
+            // Too fast and clumsy for that alone: it also checks that it could still pull out a moment later.
+            if ((m.Look -= dt) <= 0) { m.Look = 0.1; m.Way = LowFly.PullOut(jet, aim, 0.6 * Jet.MaxTurnRate(jet.Speed, combat.Flight) * type.Turn * (f.Team == 1 ? combat.Level.Turn : 1)); }
+            if (m.Way is { } up) aim = up;
         }
         if (jet.Pos.Y > 7000) aim = new Vec(m.Aim.X, -0.3, m.Aim.Z).Normal;
         c.Aim = aim;
