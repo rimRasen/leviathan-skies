@@ -37,16 +37,12 @@ public sealed partial class CloudPass : CompositorEffect
         sharp = Sampler(RenderingDevice.SamplerFilter.Nearest, RenderingDevice.SamplerRepeatMode.ClampToEdge); smooth = Sampler(RenderingDevice.SamplerFilter.Linear, RenderingDevice.SamplerRepeatMode.ClampToEdge); round = Sampler(RenderingDevice.SamplerFilter.Linear, RenderingDevice.SamplerRepeatMode.Repeat);
         blank = Picture(new(1, 1)); rd.TextureClear(blank, new(0, 0, 0, 1), 0, 1, 0, 1); Front.TextureRdRid = blank; Where.TextureRdRid = blank;
     }
-    private (Rid, Rid) Load(string name) { var shader = rd.ShaderCreateFromSpirV(GD.Load<RDShaderFile>($"res://shaders/{name}.glsl").GetSpirV()); return (shader, rd.ComputePipelineCreate(shader)); }
-    private Rid Sampler(RenderingDevice.SamplerFilter f, RenderingDevice.SamplerRepeatMode r) => rd.SamplerCreate(new RDSamplerState { MagFilter = f, MinFilter = f, MipFilter = f, RepeatU = r, RepeatV = r, RepeatW = r, MaxLod = 16 });
-    private Rid Picture(Vector2I s) => rd.TextureCreate(new RDTextureFormat
-    {
-        Width = (uint)s.X, Height = (uint)s.Y, Format = RenderingDevice.DataFormat.R16G16B16A16Sfloat,
-        UsageBits = RenderingDevice.TextureUsageBits.StorageBit | RenderingDevice.TextureUsageBits.SamplingBit | RenderingDevice.TextureUsageBits.CanCopyToBit | RenderingDevice.TextureUsageBits.CanCopyFromBit,
-    }, new RDTextureView());
-    private static RDUniform Read(int binding, Rid sampler, Rid picture) { var u = new RDUniform { UniformType = RenderingDevice.UniformType.SamplerWithTexture, Binding = binding }; u.AddId(sampler); u.AddId(picture); return u; }
-    private static RDUniform Write(int binding, Rid picture) { var u = new RDUniform { UniformType = RenderingDevice.UniformType.Image, Binding = binding }; u.AddId(picture); return u; }
-    private RDUniform Data() { var u = new RDUniform { UniformType = RenderingDevice.UniformType.UniformBuffer, Binding = 0 }; u.AddId(data); return u; }
+    private (Rid, Rid) Load(string name) => rd.Load(name);
+    private Rid Sampler(RenderingDevice.SamplerFilter f, RenderingDevice.SamplerRepeatMode r) => rd.Sampler(f, r, 16);
+    private Rid Picture(Vector2I s) => rd.Picture(s, RenderingDevice.DataFormat.R16G16B16A16Sfloat, RenderingDevice.TextureUsageBits.CanCopyToBit);
+    private static RDUniform Read(int binding, Rid sampler, Rid picture) => Card.Uniform(RenderingDevice.UniformType.SamplerWithTexture, binding, sampler, picture);
+    private static RDUniform Write(int binding, Rid picture) => Card.Uniform(RenderingDevice.UniformType.Image, binding, picture);
+    private RDUniform Data() => Card.Uniform(RenderingDevice.UniformType.UniformBuffer, 0, data);
 
     private void Resize(Vector2I to)
     {
@@ -57,7 +53,7 @@ public sealed partial class CloudPass : CompositorEffect
     }
     private void Run(Rid pipeline, Rid shader, Vector2I over, params RDUniform[] uniforms)
     {
-        var set = UniformSetCacheRD.GetCache(shader, 0, [.. uniforms]); var list = rd.ComputeListBegin();
+        var set = rd.Set(shader, true, uniforms); var list = rd.ComputeListBegin();
         rd.ComputeListBindComputePipeline(list, pipeline); rd.ComputeListBindUniformSet(list, set, 0); rd.ComputeListDispatch(list, (uint)(over.X + 7) / 8, (uint)(over.Y + 7) / 8, 1); rd.ComputeListEnd();
     }
     private void Put(float a, float b, float c, float d) { numbers[at++] = a; numbers[at++] = b; numbers[at++] = c; numbers[at++] = d; }

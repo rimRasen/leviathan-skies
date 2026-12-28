@@ -18,33 +18,31 @@ public sealed class LandMap
     private readonly Rid drawShader, leanShader, shineShader, draw, lean, shine, work, height, light, sampler;
     /// <summary>Whole map: sun and open sky.</summary>
     public readonly Texture2Drd Light;
+    /// <summary>Whole map: height in metres, below the sea too.</summary>
+    public readonly Texture2Drd Height;
 
     public LandMap()
     {
         (drawShader, draw) = Load("land_height"); (leanShader, lean) = Load("land_lean"); (shineShader, shine) = Load("land_shine");
         work = Picture(Tile + Edge * 2, RenderingDevice.DataFormat.R32G32Sfloat); height = Picture(Whole, RenderingDevice.DataFormat.R32G32Sfloat); light = Picture(Whole, RenderingDevice.DataFormat.R8G8B8A8Unorm);
         Draw(height, Whole, -Span / 2, -Span / 2, Span, 4);
-        sampler = rd.SamplerCreate(new RDSamplerState { MagFilter = RenderingDevice.SamplerFilter.Linear, MinFilter = RenderingDevice.SamplerFilter.Linear });
-        Light = new Texture2Drd { TextureRdRid = light };
+        sampler = rd.Sampler(RenderingDevice.SamplerFilter.Linear, RenderingDevice.SamplerRepeatMode.ClampToEdge);
+        Light = new Texture2Drd { TextureRdRid = light }; Height = new Texture2Drd { TextureRdRid = height };
     }
     /// <summary>Works out again where mountains stand in the sun's way.</summary>
     public void Relight(Vector3 sun)
     {
-        var heights = new RDUniform { UniformType = RenderingDevice.UniformType.SamplerWithTexture, Binding = 1 }; heights.AddId(sampler); heights.AddId(height);
+        var heights = Card.Uniform(RenderingDevice.UniformType.SamplerWithTexture, 1, sampler, height);
         Run(shine, shineShader, [Out(light), heights], Bytes(sun.X, sun.Y, sun.Z, (float)Span), Whole);
     }
-    private (Rid, Rid) Load(string name) { var shader = rd.ShaderCreateFromSpirV(GD.Load<RDShaderFile>($"res://shaders/{name}.glsl").GetSpirV()); return (shader, rd.ComputePipelineCreate(shader)); }
-    private Rid Picture(int size, RenderingDevice.DataFormat format) => rd.TextureCreate(new RDTextureFormat
-    {
-        Width = (uint)size, Height = (uint)size, Format = format,
-        UsageBits = RenderingDevice.TextureUsageBits.StorageBit | RenderingDevice.TextureUsageBits.SamplingBit | RenderingDevice.TextureUsageBits.CanCopyFromBit,
-    }, new RDTextureView());
-    private static RDUniform Out(Rid picture, int binding = 0) { var u = new RDUniform { UniformType = RenderingDevice.UniformType.Image, Binding = binding }; u.AddId(picture); return u; }
+    private (Rid, Rid) Load(string name) => rd.Load(name);
+    private Rid Picture(int size, RenderingDevice.DataFormat format) => rd.Picture(new(size, size), format);
+    private static RDUniform Out(Rid picture, int binding = 0) => Card.Uniform(RenderingDevice.UniformType.Image, binding, picture);
     private static byte[] Bytes(params float[] v) { var b = new byte[v.Length * 4]; Buffer.BlockCopy(v, 0, b, 0, b.Length); return b; }
 
-    private void Run(Rid pipeline, Rid shader, Godot.Collections.Array<RDUniform> uniforms, byte[] ask, int size)
+    private void Run(Rid pipeline, Rid shader, RDUniform[] uniforms, byte[] ask, int size)
     {
-        var set = rd.UniformSetCreate(uniforms, shader, 0); var list = rd.ComputeListBegin(); uint groups = (uint)(size + 7) / 8;
+        var set = rd.Set(shader, false, uniforms); var list = rd.ComputeListBegin(); uint groups = (uint)(size + 7) / 8;
         rd.ComputeListBindComputePipeline(list, pipeline); rd.ComputeListBindUniformSet(list, set, 0);
         rd.ComputeListSetPushConstant(list, ask, (uint)ask.Length); rd.ComputeListDispatch(list, groups, groups, 1); rd.ComputeListEnd();
         rd.FreeRid(set);
