@@ -51,6 +51,8 @@ export interface Mission {
   /** A ring course without enemies, ranked by time alone. */
   training?: boolean;
   par: number; // seconds: finish by then for the whole time bonus
+  /** What winning gives you for good. */
+  prize?: string;
   /** Friendly radar station to protect. */
   station?: { x: number; z: number };
   /** The leviathan flies its route round this place. `heading`: the way its first straight leg goes. */
@@ -152,6 +154,17 @@ export const missions: Mission[] = [
       { goal: 'Destroy the launch bays', radio: 'Look at the size of it! Four bays, two on each side. Shut them before it empties its hangars!', spawn: ['bay', 'bay', 'bay', 'bay', 'turret', 'turret', 'turret', 'turret'], need: ['bay'], launches: { kind: 'jackal', every: 40, most: 4, paid: 4 } },
       { goal: 'Destroy both reactors or all six vents', radio: 'Bays are shut! Two ways to finish it: fly in through the stern, or burn the vents on its back.', spawn: ['reactor', 'reactor', 'vent', 'vent', 'vent', 'vent', 'vent', 'vent'], either: [['reactor'], ['vent']], hull: 'open' },
       { goal: "Bonus: catch the officer's jet", radio: "It's burning! Get clear before it falls! Someone important is running from the bow. Your choice!", spawn: ['courier'], hull: 'burning', seconds: 60 },
+    ],
+  },
+  {
+    id: 'whiteout', name: '7. Whiteout', sky: 'night', region: 'snow', par: 330, boss: { is: 'whiteout', x: 11500, z: 0, heading: 3.6 },
+    briefing: 'Something is crossing the White Reach inside a storm that no forecast shows. WHITEOUT makes its own weather and hunts from inside it. Missiles lose it in the cloud, but every 15 seconds it sends out a pulse of light to find you.',
+    tip: 'Be in cloud when the pulse comes and it cannot see you, but you can see it: fire while it glows. Break a storm maker and its cloud stays behind for you to hide in.',
+    advice: 'KESTREL or HAMMER. Bring 4x GROUND', prize: 'STORM SIGHT: cloud slows your locks half as much, in every mission, and shows you what hides in it',
+    start: { x: 8500, y: 3100, z: -6000, heading: 2.6 },
+    stages: [
+      { goal: 'Destroy the storm makers', radio: "That's no weather. It's in there, and it's coming for us! Get into its cloud and wait for the light!", spawn: ['seeder', 'seeder', 'seeder', 'seeder', 'launcher', 'launcher', 'launcher', 'launcher', 'turret', 'turret', 'turret'], need: ['seeder'] },
+      { goal: 'Destroy the core', radio: 'Its storm is gone! The core is under its belly. Two LANCERS are covering it, so stay near the cloud it left!', spawn: ['core', 'lancer', 'lancer'], need: ['core'] },
     ],
   },
 ];

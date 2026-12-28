@@ -57,6 +57,15 @@ export class Sound {
     const loud = Math.max(0.03, 0.22 - distance / 25000);
     (open ? [98, 147] : [147, 98]).forEach((hz, i) => setTimeout(() => { this.tone(hz, 1.3, loud); this.tone(hz * 1.01, 1.3, loud); }, i * 650));
   }
+  /** WHITEOUT gathering light: a rising hum that ends as the pulse goes off. */
+  charge(seconds: number, distance: number): void {
+    if (!this.ctx) return;
+    const c = this.ctx, loud = Math.max(0.05, 0.26 - distance / 20000), o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), at = c.currentTime, f = c.createBiquadFilter();
+    o.type = o2.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.setValueAtTime(200, at); f.frequency.exponentialRampToValueAtTime(1800, at + seconds);
+    for (const [x, hz] of [[o, 55], [o2, 82.8]] as const) { x.frequency.setValueAtTime(hz, at); x.frequency.exponentialRampToValueAtTime(hz * 4, at + seconds); x.connect(f); x.start(at); x.stop(at + seconds + 0.1); }
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(loud, at + seconds); g.gain.linearRampToValueAtTime(0, at + seconds + 0.08);
+    f.connect(g).connect(this.out);
+  }
   /** Steel giving way. */
   groan(distance: number): void {
     if (!this.ctx) return;

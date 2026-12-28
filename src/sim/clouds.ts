@@ -49,8 +49,14 @@ export function cloudAt(p: Vec3): number {
   const near = grid.get(key(Math.floor(p.x / GRID), Math.floor(p.z / GRID)));
   if (!near) return 0;
   let thick = 0;
-  for (const c of near) for (const l of c.lobes) {
-    const d = Math.hypot(p.x - l.x, (p.y - l.y) * FLAT, p.z - l.z) / l.r;
+  for (const c of near) thick = Math.max(thick, thickness(p, c.lobes));
+  return thick;
+}
+/** The same for one group of balls. `size` shrinks them. */
+export function thickness(p: Vec3, lobes: Lobe[], size = 1): number {
+  let thick = 0;
+  for (const l of lobes) {
+    const d = Math.hypot(p.x - l.x, (p.y - l.y) * FLAT, p.z - l.z) / (l.r * size);
     if (d < 1) thick = Math.max(thick, clamp((1 - d) * 3, 0, 1));
   }
   return thick;

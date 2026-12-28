@@ -5,7 +5,7 @@ import type { Boss } from '../sim/boss';
 import { air } from './atmosphere';
 import { hasModel, part } from './models';
 
-/** A leviathan's hull, made in Blender (art/world.py, art/drover.py). While its model isn't there it is drawn as the boxes you can fly into. Guns, engines and other parts are drawn as separate targets. */
+/** A leviathan's hull, made in Blender (art/world.py, art/drover.py, art/whiteout.py). While its model isn't there it is drawn as the boxes you can fly into. Guns, engines and other parts are drawn as separate targets. */
 export class BossView {
   readonly group = new THREE.Group();
   private design: Leviathan | null = null;
@@ -15,6 +15,8 @@ export class BossView {
   private halves: { group: THREE.Group; z: number }[] = [];
   private flames: THREE.Mesh[] = [];
   private throat: THREE.MeshBasicMaterial | null = null;
+  /** Lines that light up with its pulse. */
+  private veins: THREE.MeshBasicMaterial | null = null;
   private lamps = new THREE.MeshBasicMaterial({ color: 0xffb454 });
 
   update(boss: Boss | null, alpha: number): void {
@@ -36,6 +38,7 @@ export class BossView {
         group.position.copy(m).add(h.drift).sub(m.applyQuaternion(group.quaternion));
       }
     }
+    this.veins?.color.setScalar(boss.falling ? 0.05 : 0.16 + 2.6 * boss.glow);
     this.throat?.color.setScalar(boss.falling ? 0.03 : boss.burning ? 0.35 : 1);
     for (const f of this.flames) { f.visible = !boss.burning; f.scale.z = 1 + 0.06 * Math.sin(performance.now() / 23); }
     const t = boss.design.tunnel;
@@ -50,8 +53,13 @@ export class BossView {
 
   private build(d: Leviathan): void {
     this.group.traverse((o) => { if (this.design && !this.drawn && (o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); });
-    this.group.clear(); this.doors = []; this.halves = []; this.flames = []; this.design = d; this.drawn = !!d.model && hasModel(d.model);
-    if (this.drawn && d.breakAt === undefined) { this.group.add(part(d.model!, 'body')); return; }
+    this.group.clear(); this.doors = []; this.halves = []; this.flames = []; this.throat = this.veins = null; this.design = d; this.drawn = !!d.model && hasModel(d.model);
+    if (this.drawn && d.breakAt === undefined) {
+      const own = new Map<THREE.Material, THREE.Material>(), named = (n: string): THREE.MeshBasicMaterial | null => ([...own.values()].find((m) => m.name === n) as THREE.MeshBasicMaterial | undefined) ?? null;
+      this.group.add(part(d.model!, 'body', own));
+      this.throat = named('lamp-engine'); this.veins = named('lamp-pulse');
+      return;
+    }
     const plates = platesTexture(), hull = new THREE.MeshStandardMaterial({ color: 0x8b9299, map: plates, roughness: 0.75, metalness: 0.15 });
     const cut = d.breakAt ?? -Infinity, own = new Map<THREE.Material, THREE.Material>();
     this.halves = [cut - 1, cut + 1].map((z) => ({ group: new THREE.Group(), z }));

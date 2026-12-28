@@ -1,7 +1,7 @@
 import { terrainHeight } from '../sim/terrain';
 import { REGION_NAMES, regionName, type Region } from '../sim/regions';
 import * as THREE from 'three';
-import { arms, groundRules, groundTypes, type GroundKind, groupRules, isGround, targetInfo } from '../data/tuning';
+import { stormRules, arms, groundRules, groundTypes, type GroundKind, groupRules, isGround, targetInfo } from '../data/tuning';
 import { leadPoint } from '../sim/combat';
 import type { Speaker, World } from '../sim/world';
 import { groundAt } from '../sim/world';
@@ -149,6 +149,7 @@ export class Hud {
     this.ink(); for (const [m, px] of marks) this.text(m, px, 42, 14, colour, 'center');
     g.restore(); this.arrow(w / 2, 13, Math.PI / 2, colour, 0.6); g.lineWidth = 2;
 
+    if (!world.pullUp && world.hullAhead && !world.crashed) this.text('HULL AHEAD', w / 2, h * 0.3, 26, RED, 'center');
     if (world.pullUp) this.text('PULL UP', w / 2, h * 0.3, 30, RED, 'center');
     else if (jet.stall > 0.1) this.text('STALL', w / 2, h * 0.3, 30, RED, 'center');
     else if (world.outside) this.text('TURN BACK: LEAVING THE MAP', w / 2, h * 0.3, 22, RED, 'center');
@@ -259,6 +260,8 @@ export class Hud {
       if (!p) continue;
       const s = toScreen(p), locked = me.weapon ? (me.locks.get(f) ?? 0) >= 1 : me.lock >= 1, mine = f === me.target;
       const range = Math.hypot(p.x - me.jet.pos.x, p.y - me.jet.pos.y, p.z - me.jet.pos.z);
+      // Lost in its own storm: only the one you follow keeps its marker, unless you are close.
+      if (f.mount && !mine && f.cover > 0.6 && range > 900 && world.boss?.design.storm && !world.combat.stormSight) continue;
       const colour = mine && locked ? RED : GREEN;
       g.strokeStyle = colour;
       if (s.ahead && s.x > 30 && s.x < w - 30 && s.y > 30 && s.y < h - 30) {
@@ -268,7 +271,7 @@ export class Hud {
         if (reach && range < reach) g.strokeStyle = RED; // it can shoot you from here
         if (isGround(f.kind)) { g.beginPath(); g.moveTo(s.x - half, s.y + half + 4); g.lineTo(s.x + half, s.y + half + 4); this.ink(); } // underlined: on the ground
         g.strokeStyle = colour;
-        if (f.cover > 0.5 && range < 5000) this.text('IN CLOUD', s.x, s.y + half + 12, 10, colour, 'center');
+        if (f.cover > 0.5 && range < 5000 && (!f.mount || mine)) this.text('IN CLOUD', s.x, s.y + half + 12, 10, colour, 'center');
         const special = me.locks.get(f);
         if (special !== undefined) {
           const r = 20 + (1 - special) * 40;
@@ -334,7 +337,7 @@ export class Hud {
         : !t || !world.combat.suits(me, t) ? `NO ${using.hits === 'air' ? 'AIR' : 'GROUND'} TARGET` : far > using.range ? `IN RANGE AT ${using.range / 1000} km` : 'NO LOCK';
       this.text(why, w / 2, h * 0.46, 14, ready && !stock.wait ? RED : GREEN, 'center');
     }
-    if (me.cover > 0.5) this.text('IN CLOUD: HARD TO LOCK', w / 2, h * 0.265, 14, FRIEND, 'center');
+    if (me.cover > 0.5) this.text(world.boss?.lit ? 'IN CLOUD: HIDDEN' : 'IN CLOUD: HARD TO LOCK', w / 2, h * 0.265, 14, FRIEND, 'center');
     if (world.chain > 1 && world.chainTime > 0) {
       this.text(`CHAIN x${world.chain}`, w - 28, 48, 16, '#ffe08a', 'right');
       g.fillStyle = '#ffe08a'; g.fillRect(w - 28 - 90 * (world.chainTime / groupRules.chainSeconds), 60, 90 * (world.chainTime / groupRules.chainSeconds), 3);
@@ -348,6 +351,11 @@ export class Hud {
       if (stage?.either) this.text(stage.either.map((way) => way.map((k) => `${targetInfo(k).label}S LEFT ${[...needed!].filter((f) => f.kind === k).length}`).join(', ')).join('  or  '), 28, 48, 14, GREEN, 'left');
       if (stage?.hull && world.boss!.burning) { if (world.inside && world.boss!.fire !== null) this.text('FIRE BEHIND YOU: FULL POWER', 28, 68, 14, RED, 'left'); }
       else if (stage?.hull === 'open') { const t = Math.ceil(world.boss!.openFor); this.text(t > 0 ? `STERN DOORS OPEN: ${t} s` : `STERN DOORS SHUT: OPEN IN ${Math.ceil(world.boss!.opensIn)} s`, 28, 68, 14, t > 12 ? GREEN : t > 0 ? RED : AMBER, 'left'); }
+      if (stage && world.boss?.design.storm && !world.boss.falling) {
+        const b = world.boss, hidden = me.cover > stormRules.hide, n = Math.ceil(b.pulseIn), soon = b.pulseIn < stormRules.charge + 2;
+        if (b.lit > 0) this.text(`IT IS LIT UP: FIRE  ${Math.ceil(b.lit)} s`, 28, 48, 16, '#ffffff', 'left');
+        else this.text(`PULSE IN ${n} s${hidden ? ': HIDDEN' : soon ? ': HIDE IN CLOUD' : ''}`, 28, 48, 16, hidden ? GREEN : soon ? RED : AMBER, 'left');
+      }
       if (stage?.seconds) this.text(`HULL FALLS IN ${Math.max(0, Math.ceil(stage.seconds - world.stageTime))} s: GET CLEAR`, 28, 48, 14, RED, 'left');
       if (ring) this.route(world, ring, toScreen);
       if (world.station) this.text(`STATION ${Math.max(0, Math.round((world.station.hp / world.station.maxHp) * 100))}%`, 28, 46, 14, world.station.hp > 50 ? FRIEND : RED, 'left');

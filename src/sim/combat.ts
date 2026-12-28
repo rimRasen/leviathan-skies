@@ -1,4 +1,4 @@
-import { arms, cruise, type Arm, groundRules, groundTypes, groupRules, levels, sniper, type Level, type GroundKind, isGround, pilotTypes, shotRules, targetInfo, type AnyKind, type AssistTuning, type FlightTuning, type PilotType, type WeaponTuning } from '../data/tuning';
+import { arms, cruise, type Arm, groundRules, groundTypes, groupRules, levels, sniper, type Level, type GroundKind, isGround, pilotTypes, shotRules, targetInfo, type AnyKind, type AssistTuning, type FlightTuning, type PilotType, type WeaponTuning, stormRules } from '../data/tuning';
 import type { Boss } from './boss';
 import { cloudAt } from './clouds';
 import { decide, newMind, type Mind } from './ai';
@@ -85,6 +85,8 @@ export class Combat {
   goal: Vec3 | null = null; // where bombers are heading
   /** The leviathan in this mission: its hull can stop shots and locks, and jets steer round it. */
   hull: Boss | null = null;
+  /** Won from WHITEOUT: cloud hinders the player's locks less. */
+  stormSight = false;
   private seed = 12345;
   private nextId = 0;
   private steps = 0;
@@ -164,7 +166,11 @@ export class Combat {
   step(dt: number): void {
     if (this.steps++ % 6 === 0) {
       this.lines.clear();
-      for (const f of this.fighters) if (f.alive && !isGround(f.kind)) f.cover = cloudAt(f.jet.pos);
+      const storm = this.hull?.banks.length ? this.hull : null;
+      for (const f of this.fighters) if (f.alive) {
+        if (!isGround(f.kind)) f.cover = Math.max(cloudAt(f.jet.pos), storm?.fogAt(f.jet.pos) ?? 0);
+        else if (f.mount && storm) f.cover = storm.lit > 0 ? 0 : storm.fogAt(f.jet.pos); // its pulse shows it through the cloud
+      }
     }
     for (const f of this.fighters) {
       if (!f.alive) continue;
@@ -194,7 +200,7 @@ export class Combat {
     const to = sub(t.jet.pos, f.jet.pos), up = add(f.jet.pos, vec(0, f.mount && f.mount.y < 0 ? -7 : 7, 0));
     if (fires === 'missiles') {
       f.lock = Math.min(1, f.lock + dt / r.samLockSeconds);
-      if (f.lock < 1 || f.rails[0] > 0 || t.shotWait > 0) return;
+      if (f.lock < 1 || f.rails[0] > 0 || t.shotWait > 0 || (f.mount && this.hull?.design.storm && !this.hull.lit)) return;
       f.rails[0] = (f.mount ? r.launcherWait : r.samWait) * (0.8 + this.random() * 0.4);
       t.shotWait = this.level.gap;
       this.missiles.push({ pos: up, prev: up, dir: normalize(add(normalize(to), vec(0, 0.35, 0))), speed: 180, age: 0, owner: f, target: t, decoyed: false, fooled: false, blind: 0, arm: null });
@@ -317,7 +323,8 @@ export class Combat {
 
   /** How much a lock grows or fades this step. Hills block it; cloud around either jet slows it and shortens its reach. */
   private seek(f: Fighter, o: Fighter, reach: number, angle: number, seconds: number, dt: number): number {
-    const w = this.weapons, to = sub(o.jet.pos, f.jet.pos), range = length(to), cover = Math.max(f.cover, o.cover);
+    const w = this.weapons, to = sub(o.jet.pos, f.jet.pos), range = length(to), lit = !!o.mount && !!this.hull?.lit;
+    const cover = (lit ? 0 : Math.max(f.cover, o.cover)) * (this.stormSight && f === this.player ? stormRules.sight : 1);
     const seen = range < reach * (1 - w.cloudRange * cover) && dot(forwardOf(f.jet.rot), scale(to, 1 / range)) > Math.cos(angle * DEG) && this.sees(f, o);
     return seen ? (dt / seconds) * (1 - w.cloudLock * cover) : -dt * 3;
   }
