@@ -40,6 +40,11 @@ for (const kind of ['jackal', 'ace'] as const) it(`flying low through the canyon
   expect(average(runs, 'near')).toBeGreaterThan(0.75);
   expect(runs.some((r) => r.crashed)).toBe(false);
 });
+it('a BOLT that dives at someone in the canyon pulls out again', () => {
+  const runs = starts.flatMap((z) => (['cadet', 'pilot', 'ace'] as const).map((level) => chase('bolt', level, z)));
+  console.log('low chase bolt', JSON.stringify(runs));
+  expect(runs.filter((r) => r.crashed).length).toBeLessThanOrEqual(1);
+});
 it('trainees, and everyone on Cadet, stay up: flying low is still a way out', () => {
   for (const [kind, level] of [['kite', 'pilot'], ['jackal', 'cadet']] as const) {
     const runs = starts.map((z) => chase(kind, level, z));
