@@ -1,6 +1,7 @@
 import { arms, cruise, defaultWeapons, groundRules, groupRules, isGround, pilotTypes, targetInfo, type AnyKind, type AssistTuning, type FlightTuning } from '../data/tuning';
 import { carried, flightOf, jets, type Hangar, type PlayerJet } from '../data/hangar';
 import { missedRing, rankByTime, rankFor, scoring, type Mission, type Rank } from '../data/missions';
+import { leviathans } from '../data/leviathans';
 import { Boss } from './boss';
 import { Combat, noTrigger, type CombatEvent, type Fighter, type Order, type Trigger } from './combat';
 import { createJet, type JetState } from './flight';
@@ -52,6 +53,9 @@ export class World {
   rivalDown = false;
   private rivalDue: boolean | null = null;
   private stageStart = 0;
+  /** Fighters sent out by a leviathan so far. */
+  private launched = 0;
+  private doorCall = 0; // what was last said about its doors: 1 open, 2 about to shut
   private radioLater: { text: string; wait: number } | null = null;
   private rivalWait = 0; // seconds the mission still waits for him at the end
   private site: Vec3 | null = null;
@@ -102,15 +106,18 @@ export class World {
     const c = this.combat;
     this.mission = mission;
     c.fighters = c.fighters.filter((f) => f === this.player || f === this.wingman);
-    Object.assign(this, { kills: 0, score: 0, chain: 0, chainTime: 0, wave: 0, cleared: 0, stage: -1, clock: 0, deaths: 0, result: null, station: null, boss: null, failed: null, site: null, active: false, waveWait: 3, stageTimes: [], stageDeaths: [], ringsFlown: 0, underBridge: false, rivalDown: false, rivalDue: null, rivalWait: 45 });
-    c.goal = c.wanted = null;
+    Object.assign(this, { kills: 0, score: 0, chain: 0, chainTime: 0, wave: 0, cleared: 0, stage: -1, clock: 0, deaths: 0, result: null, station: null, boss: null, failed: null, site: null, active: false, waveWait: 3, stageTimes: [], stageDeaths: [], ringsFlown: 0, underBridge: false, rivalDown: false, rivalDue: null, rivalWait: 45, launched: 0, doorCall: 0 });
+    c.goal = c.wanted = c.hull = null;
     this.rings = []; this.ringsDone = 0;
     if (mission?.station) {
       const { x, z } = mission.station;
       this.station = c.addFighter(createJet(vec(x, Math.max(1, terrainHeight(x, z)) + 4, z), 0, 0), 0, 'station');
       c.goal = this.station.jet.pos;
     }
-    if (mission?.boss) this.boss = new Boss(vec(mission.boss.x, 3000, mission.boss.z), mission.boss.low);
+    if (mission?.boss) {
+      const b = mission.boss, design = leviathans[b.is];
+      c.hull = this.boss = new Boss(design, vec(b.x, design.height, b.z), b.heading, b.low);
+    }
     this.respawn();
   }
 
@@ -213,6 +220,8 @@ export class World {
       f.hp = hp; // damage carries over
       Object.assign(f.mind!, { leader: i ? group[0] : null, slot });
     });
+    // The officer always leaves from the leviathan's bow.
+    for (const f of group) if (f.kind === 'courier' && this.boss) { const b = this.boss; f.jet = createJet(b.ahead(700), Math.atan2(b.path.x, -b.path.z), 320); f.prevPos = f.jet.pos; f.prevRot = f.jet.rot; }
     const base = this.mission?.stages[this.stage]?.at;
     if (site.length) this.placeSite(site, base ? vec(base.x, 0, base.z) : spot, base ? 1600 : 5000);
   }
@@ -255,7 +264,11 @@ export class World {
     }
     if (this.steps % 60 === 0) c.fighters = c.fighters.filter((f) => !f.left || Math.hypot(f.jet.pos.x - this.jet.pos.x, f.jet.pos.z - this.jet.pos.z) < 9000);
     if (this.active) {
-      this.flyRings(m.stages[this.stage]);
+      const now = m.stages[this.stage];
+      this.flyRings(now);
+      if (now.launches) this.launch(now.launches);
+      if (now.hull === 'open') this.callDoors();
+      if (now.seconds && this.clock - this.stageStart > now.seconds) for (const f of this.needed()) f.left = true;
       if (this.needed().length || (this.nextRing() && !m.stages[this.stage].spawn.length)) return;
       this.ringsDone = this.rings.length;
       const rival = c.fighters.find((f) => f.callsign && f.alive);
@@ -273,7 +286,7 @@ export class World {
     if ((this.waveWait -= STEP) > 0) return;
     const stage = m.stages[++this.stage];
     this.site = null;
-    c.wanted = stage.need?.length ? stage.need : (stage.spawn.includes('ox') ? ['ox'] : null);
+    c.wanted = stage.either ? stage.either.flat() : stage.need?.length ? stage.need : (stage.spawn.includes('ox') ? ['ox'] : null);
     this.stageStart = this.clock;
     this.player.target = null;
     const group = stage.spawn.map((k) => c.addFighter(createJet(vec()), 1, k));
@@ -290,7 +303,12 @@ export class World {
     this.boss?.mount(group.filter((f) => isGround(f.kind)));
     this.rings = (stage.route?.rings ?? []).map((r) => ({ pos: vec(r.x, terrainHeight(r.x, r.z) + r.up, r.z), size: r.size, below: r.below ?? Infinity }));
     this.ringsDone = 0;
-    if (this.boss && this.stage > 0) this.boss.lowered = true;
+    if (this.boss) {
+      if (this.stage > 0) this.boss.lowered = true;
+      this.boss.unlocked = stage.hull !== undefined;
+      if (stage.hull === 'burning') { this.boss.burning = true; for (const f of this.enemies()) if (f.mount) c.destroy(f, null); }
+    }
+    if (stage.launches) group.filter((f) => f.kind === 'bay').forEach((f, i, all) => { f.rails[0] = 5 + (i * stage.launches!.every) / all.length; });
     if (group.length) this.place(group);
     this.active = true;
     this.before = { score: this.score, kills: this.kills };
@@ -299,6 +317,8 @@ export class World {
     if (stage.radio) this.radio(stage.radio, true);
     if (rival) this.radioLater = { text: rival.radio, wait: 5 };
   }
+  /** Seconds since this stage began. */
+  get stageTime(): number { return this.clock - this.stageStart; }
   nextRing(): World['rings'][number] | null { return this.rings[this.ringsDone] ?? null; }
   /** What the player should do now, for the screen. */
   get goalText(): string { const s = this.mission?.stages[this.stage]; return (this.nextRing() ? s?.route?.goal : s?.goal) ?? ''; }
@@ -316,8 +336,27 @@ export class World {
   }
   /** What still has to be destroyed in this stage. */
   needed(): Fighter[] {
-    const need = this.mission?.stages[this.stage]?.need;
-    return this.enemies().filter((f) => !f.left && !f.callsign && (!need || need.includes(f.kind!)));
+    const stage = this.mission?.stages[this.stage], either = stage?.either, need = either ? either.flat() : stage?.need;
+    const left = this.enemies().filter((f) => !f.left && !f.callsign && (!need || need.includes(f.kind!)));
+    return either?.some((way) => !left.some((f) => way.includes(f.kind!))) ? [] : left;
+  }
+  /** Living bays send out fighters. After the first few these are worth nothing, so waiting for more never pays. */
+  private launch(l: NonNullable<Mission['stages'][number]['launches']>): void {
+    const boss = this.boss!, flying = (): number => this.enemies().filter((f) => f.kind === l.kind).length;
+    for (const bay of this.enemies()) if (bay.kind === 'bay' && bay.rails[0] <= 0 && flying() < l.most) {
+      bay.rails[0] = l.every;
+      const side = Math.sign(bay.mount!.x), out = boss.place(vec(bay.mount!.x + side * 45, bay.mount!.y, bay.mount!.z));
+      const f = this.combat.addFighter(createJet(out, Math.atan2(boss.path.x, -boss.path.z) + side * 0.8, 260), 1, l.kind);
+      if (++this.launched > l.paid) f.worth = 0;
+      this.radio('Fighter leaving the carrier!');
+    }
+  }
+  private callDoors(): void {
+    const t = this.boss!.openFor, call = t <= 0 ? 0 : t < 12 ? 2 : 1;
+    if (call === this.doorCall || this.stageTime < 7) return; // after the stage's own opening line
+    this.doorCall = call;
+    if (call === 1) this.radio('Stern doors are opening! Line up behind it and fly straight through!', true);
+    if (call === 2) this.radio('Doors are about to shut! Get out, or stay out!', true);
   }
   private fail(why: string): void {
     this.failed = why; this.crashed = 3; this.deaths++;
@@ -418,7 +457,7 @@ export class World {
       if (e.by) {
         this.chain = this.chainTime > 0 ? Math.min(groupRules.chainMax, this.chain + 1) : 1;
         this.chainTime = groupRules.chainSeconds;
-        this.score += targetInfo(e.on.kind!).points * this.chain;
+        this.score += (e.on.worth ?? targetInfo(e.on.kind!).points) * this.chain;
       }
       if (e.by === wingman && wingman) this.radio('Splash one!', true);
       else if (e.by === player) this.radio('Good kill.');

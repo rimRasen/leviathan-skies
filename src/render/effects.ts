@@ -45,9 +45,9 @@ class Puffs {
   }
 }
 
-const PAINT: Record<Kind, number> = { kite: 0x8d8455, jackal: 0x8a4a44, bolt: 0x3f4550, ace: 0xc2a23a, wingman: 0x6f8fae, ox: 0x5d6b55, lancer: 0x4d6f7a, dart: 0xb8452e };
+const PAINT: Record<Kind, number> = { kite: 0x8d8455, jackal: 0x8a4a44, bolt: 0x3f4550, ace: 0xc2a23a, wingman: 0x6f8fae, ox: 0x5d6b55, lancer: 0x4d6f7a, dart: 0xb8452e, courier: 0xe9e4d4 };
 // Each type has its own model (jet.ts); some are drawn a little larger so they can be told apart.
-const SIZE: Record<Kind, number> = { kite: 1, jackal: 1.05, bolt: 1.1, ace: 1.2, wingman: 1, ox: 2.4, lancer: 1.15, dart: 1.7 };
+const SIZE: Record<Kind, number> = { kite: 1, jackal: 1.05, bolt: 1.1, ace: 1.2, wingman: 1, ox: 2.4, lancer: 1.15, dart: 1.7, courier: 1.6 };
 interface Shown { view: JetView; kind: Kind; last: THREE.Vector3; flash: number }
 /** A shot-down jet, tumbling to the ground. Only for show: the rules have already forgotten it. */
 interface Wreck { jet: Shown; vel: THREE.Vector3; spin: THREE.Quaternion; left: number }
@@ -93,11 +93,12 @@ export class CombatView {
   }
 
   onEvent(e: World['events'][number]): void {
+    if (e.type === 'struck') { this.explode(e.pos, 1); return; }
     if (e.type === 'bombed' || e.type === 'bossGone') {
       const big = e.type === 'bossGone';
       for (let i = 0; i < (big ? 14 : 4); i++) {
-        const r = (): number => (Math.random() - 0.5) * (big ? 260 : 70);
-        this.explode({ x: e.pos.x + r(), y: e.pos.y + Math.random() * (big ? 80 : 15), z: e.pos.z + r() }, big ? 7 : 3, { x: 0, y: 30, z: 0 });
+        const r = (): number => (Math.random() - 0.5) * (big ? 260 : 70), at = big ? this.boss.along(Math.random() - 0.5) : new THREE.Vector3();
+        this.explode({ x: e.pos.x + at.x + r(), y: e.pos.y + Math.random() * (big ? 80 : 15), z: e.pos.z + at.z + r() }, big ? 7 : 3, { x: 0, y: 30, z: 0 });
       }
       return;
     }
@@ -139,7 +140,7 @@ export class CombatView {
 
   /** Builds models and shaders before play, so the first wave doesn't make the picture stutter. */
   prepare(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
-    const bases = (['sam', 'flak', 'depot', 'station', 'engine', 'turret', 'launcher', 'core'] as const).map((k) => new GroundView(k));
+    const bases = (['sam', 'flak', 'depot', 'station', 'engine', 'turret', 'launcher', 'core', 'bay', 'vent', 'reactor'] as const).map((k) => new GroundView(k));
     this.group.add(...bases.map((b) => b.group));
     for (const kind of ['kite', 'kite', 'jackal', 'jackal', 'bolt', 'bolt', 'ace', 'wingman', 'ox', 'ox', 'ox', 'lancer', 'dart', 'dart', 'dart'] as const) {
       const jet: Shown = { view: new JetView(PAINT[kind], kind), kind, last: new THREE.Vector3(), flash: 0 };
@@ -190,10 +191,11 @@ export class CombatView {
       this.group.remove(base.view.group); base.view.dispose(); this.bases.delete(id);
     }
     this.boss.update(world.boss, alpha);
-    if (world.boss?.falling && !world.boss.gone && (this.blastWait -= dt) < 0) {
+    if ((world.boss?.falling || world.boss?.burning) && !world.boss.gone && (this.blastWait -= dt) < 0) {
       // Coming apart on the way down.
       this.blastWait = 0.18;
-      const at = new THREE.Vector3((Math.random() - 0.5) * 220, 4, (Math.random() - 0.3) * 80).applyQuaternion(this.boss.group.quaternion).add(this.boss.group.position), v = world.boss.path;
+      const { spread } = world.boss.design, solid = world.boss.design.solid;
+      const at = new THREE.Vector3((Math.random() - 0.5) * 2 * spread.x, solid ? 100 : 4, (Math.random() - (solid ? 0.5 : 0.3)) * 2 * spread.z).applyQuaternion(this.boss.group.quaternion).add(this.boss.group.position), v = world.boss.path;
       this.explode(at, 2 + Math.random() * 2.5, { x: v.x * 80, y: -20, z: v.z * 80 });
       this.puffs.add(at, { x: v.x * 40, y: 10, z: v.z * 40 }, 6, 14, 60, FIRE, DARK);
     }

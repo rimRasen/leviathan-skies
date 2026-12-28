@@ -22,6 +22,7 @@ const TWIN: Design = {
   wing: [[0.9, -3.6], [1.7, -1.9], [5.9, 2.9], [5.9, 4.1], [1.5, 4.9]], tail: [[1.4, 5], [3.7, 7], [3.7, 7.9], [1.5, 7.6]],
   engines: [-1.15, 1.15], engineSize: 1, fins: [-1.5, 1.5], finLean: 0.38, finHeight: 2.5, length: 1, width: 1, stores: [3, 4.4],
 };
+const BOLT: Design = { wing: [[0.9, 0.2], [4.2, 4.8], [4.2, 5.8], [1.1, 5.4]], tail: [[1.3, 6.4], [3.1, 8.4], [3.1, 9.2], [1.3, 8.8]], engines: [-0.95, 0.95], engineSize: 1.1, fins: [-1.3, 1.3], finLean: 0.12, finHeight: 2.3, length: 1.35, width: 0.85, stores: [2.6] };
 export type Model = Kind | 'kestrel' | 'swift' | 'hammer';
 const DESIGNS: Record<Model, Design> = {
   kestrel: TWIN,
@@ -35,7 +36,8 @@ const DESIGNS: Record<Model, Design> = {
   // Dogfighter: canards in front, triangular wing, one tall fin.
   jackal: { wing: [[1, -2.2], [5.7, 4.3], [5.7, 5.2], [1.2, 5.6]], tail: null, canard: [[0.7, -5.2], [2.7, -3.6], [2.7, -2.9], [0.8, -3.3]], engines: [-0.75, 0.75], engineSize: 0.85, fins: [0], finLean: 0, finHeight: 3.1, length: 0.95, width: 0.95, stores: [2.8, 4.2] },
   // Interceptor: long needle with small swept wings.
-  bolt: { wing: [[0.9, 0.2], [4.2, 4.8], [4.2, 5.8], [1.1, 5.4]], tail: [[1.3, 6.4], [3.1, 8.4], [3.1, 9.2], [1.3, 8.8]], engines: [-0.95, 0.95], engineSize: 1.1, fins: [-1.3, 1.3], finLean: 0.12, finHeight: 2.3, length: 1.35, width: 0.85, stores: [2.6] },
+  bolt: BOLT,
+  courier: BOLT,
   // Ace: wings swept forward, canards, wide-set fins.
   ace: { wing: [[1.1, 0.6], [6.6, -2.6], [6.8, -1.2], [3, 4], [1.4, 4.8]], tail: [[1.5, 5.2], [3.6, 7.6], [3.4, 8.4], [1.5, 7.8]], canard: [[0.8, -5], [3, -3.7], [3, -2.9], [0.9, -3]], engines: [-1.3, 1.3], engineSize: 1.05, fins: [-1.9, 1.9], finLean: 0.55, finHeight: 2.7, length: 1.05, width: 1.1, stores: [2.8, 4.2] },
   // Sniper: broad triangular wing, twin leaning fins, long nose.
@@ -77,7 +79,7 @@ export class JetView {
   private last = new THREE.Quaternion(); private lastTime = 0; private pitch = 0; private roll = 0;
 
   constructor(colour = 0x9aa1a8, kind: Model = 'kestrel', shaded = false) {
-    const d = DESIGNS[kind], bomber = kind === 'ox', file = `jet-${kind === 'wingman' ? 'kestrel' : kind}`, L = d.length;
+    const d = DESIGNS[kind], bomber = kind === 'ox', file = `jet-${kind === 'wingman' ? 'kestrel' : kind === 'courier' ? 'bolt' : kind}`, L = d.length;
     const edge = Math.max(...d.wing.map(([x]) => x)), tipZ = Math.max(...d.wing.filter(([x]) => x > edge - 0.3).map(([, z]) => z));
     this.tip = new THREE.Vector3(edge, 0.05, tipZ - 0.4);
     const own = new Map<THREE.Material, THREE.Material>();

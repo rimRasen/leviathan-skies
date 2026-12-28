@@ -176,7 +176,7 @@ export class Hud {
       this.bannerUntil = world.time + 4.5;
     } else if (e.type === 'destroyed' && e.on.team === 1 && e.by !== world.wingman) {
       const type = targetInfo(e.on.kind!);
-      say(e.by ? `${e.on.callsign ?? type.label} DESTROYED  +${type.points}${world.chain > 1 ? ` x${world.chain}` : ''}` : `${type.label} CRASHED`);
+      say(e.by ? `${e.on.callsign ?? type.label} DESTROYED  +${e.on.worth ?? type.points}${world.chain > 1 ? ` x${world.chain}` : ''}` : `${type.label} CRASHED`);
     }
     else if (e.type === 'hit' && e.by === world.player && world.time > this.noteUntil - 1.2) say('HIT');
     else if (e.type === 'missed' && e.by === world.player) say(e.decoyed ? 'MISS: FLARES' : 'MISS');
@@ -342,7 +342,10 @@ export class Hud {
       this.text(`${time}   SCORE ${world.score}   KILLS ${world.kills}`, w - 28, 26, 16, GREEN, 'right');
       const ring = world.nextRing();
       if (ring) this.text(world.rings.length > 1 ? `${world.goalText}: ring ${world.ringsDone + 1} of ${world.rings.length}` : world.goalText, 28, 26, 18, '#ffe08a', 'left');
-      else if (stage && needed!.size) this.text(`${stage.goal}: ${needed!.size} left`, 28, 26, 18, '#ffe08a', 'left');
+      else if (stage && needed!.size) this.text(stage.either || stage.seconds ? stage.goal : `${stage.goal}: ${needed!.size} left`, 28, 26, 18, '#ffe08a', 'left');
+      if (stage?.either) this.text(stage.either.map((way) => way.map((k) => `${targetInfo(k).label}S LEFT ${[...needed!].filter((f) => f.kind === k).length}`).join(', ')).join('  or  '), 28, 48, 14, GREEN, 'left');
+      if (stage?.hull === 'open') { const t = Math.ceil(world.boss!.openFor); this.text(t > 0 ? `STERN DOORS OPEN: ${t} s` : 'STERN DOORS SHUT: IT IS TURNING', 28, 68, 14, t > 12 ? GREEN : t > 0 ? RED : AMBER, 'left'); }
+      if (stage?.seconds) this.text(`HULL FALLS IN ${Math.max(0, Math.ceil(stage.seconds - world.stageTime))} s: GET CLEAR`, 28, 48, 14, RED, 'left');
       if (ring) this.route(world, ring, toScreen);
       if (world.station) this.text(`STATION ${Math.max(0, Math.round((world.station.hp / world.station.maxHp) * 100))}%`, 28, 46, 14, world.station.hp > 50 ? FRIEND : RED, 'left');
     }

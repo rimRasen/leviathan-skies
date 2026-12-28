@@ -1,5 +1,6 @@
 import type { Region } from '../sim/regions';
-import { targetInfo, type AnyKind, type PilotType } from './tuning';
+import type { LeviathanName } from './leviathans';
+import { targetInfo, type AnyKind, type Kind, type PilotType } from './tuning';
 import { canyonX, terrainHeight } from '../sim/terrain';
 import type { World } from '../sim/world';
 
@@ -15,6 +16,14 @@ export interface Stage {
   spawn: AnyKind[];
   /** Kinds that must be destroyed to move on. Left out: everything. */
   need?: AnyKind[];
+  /** Several ways to win, instead of `need`: destroying every kind of any one of these is enough. */
+  either?: AnyKind[][];
+  /** The leviathan's living bays each send out a fighter this often, up to `most` in the air. Only the first `paid` are worth points. */
+  launches?: { kind: Kind; every: number; most: number; paid: number };
+  /** open: its doors open on straight legs. burning: it is beaten, and falls when this stage ends. */
+  hull?: 'open' | 'burning';
+  /** The stage ends after this long, whoever is left. */
+  seconds?: number;
   /** Rings to fly through in this order. You can skip one at a time. */
   route?: { goal: string; rings: Ring[] };
   /** Where the ground base stands. Left out: somewhere ahead of you. */
@@ -44,8 +53,8 @@ export interface Mission {
   par: number; // seconds: finish by then for the whole time bonus
   /** Friendly radar station to protect. */
   station?: { x: number; z: number };
-  /** The flagship circles this place. */
-  boss?: { x: number; z: number; /** Its lower, tighter circle once the engines are gone. */ low: { radius: number; height: number } };
+  /** The leviathan flies its route round this place. `heading`: the way its first straight leg goes. */
+  boss?: { is: LeviathanName; x: number; z: number; heading?: number; /** Its lower, tighter circle once the engines are gone. */ low?: { radius: number; height: number } };
   stages: Stage[];
 }
 
@@ -100,7 +109,7 @@ export const missions: Mission[] = [
     ],
   },
   {
-    id: 'leviathan', name: '4. Leviathan', sky: 'night', region: 'ash', par: 330, boss: { x: 9000, z: -16500, low: { radius: 4200, height: 1800 } },
+    id: 'leviathan', name: '4. Leviathan', sky: 'night', region: 'ash', par: 330, boss: { is: 'flagship', x: 9000, z: -16500, low: { radius: 4200, height: 1800 } },
     briefing: 'The enemy flagship is over the Cinderlands, where the last one fell: an aircraft the size of a town. Tear off its engines, beat its escort, then break its core.',
     tip: 'Its top guns cannot see below it, and only one gun covers its belly. Without engines it sinks, and then the volcano can hide you.',
     advice: 'HAMMER for the engines, SWIFT for the escort',
@@ -130,6 +139,19 @@ export const missions: Mission[] = [
       { goal: 'Stop the cruise missiles', radio: 'Three cruise missiles ahead, down in the canyon! Get in behind them!', spawn: ['dart', 'dart', 'dart'], run: 7600 },
       { goal: 'Destroy the launch base', radio: 'Found where they come from! West of the canyon. Hit it before they reload.', spawn: ['sam', 'flak', 'depot', 'depot'], at: { x: -3200, z: 1500 } },
       { goal: 'Stop the last salvo', radio: 'Too late, they launched the rest! Five missiles from the south, with fighters!', spawn: ['dart', 'dart', 'dart', 'dart', 'dart', 'jackal', 'jackal'], need: ['dart'], run: 7000 },
+    ],
+  },
+  {
+    // Keep new missions at the end: saved paint choices are positions in a list built from this one.
+    id: 'drover', name: '6. The Drover (first build)', sky: 'dawn', region: 'autumn', par: 300, boss: { is: 'drover', x: -10000, z: -9000, heading: 0.524 },
+    briefing: 'The flagship was the smallest of them. DROVER is a carrier over a kilometre long, and it is launching fighters over Emberwood. Shut its bays, then break what keeps it flying: go in through the stern, or work from the outside.',
+    tip: 'The stern doors only open while it flies straight. Line up from far behind, slow down to about 250 m/s and stay in the middle. Vents on its back are the safer way.',
+    advice: 'SWIFT or KESTREL. Bring 4x GROUND for the vents',
+    start: { x: -13000, y: 1950, z: -3000, heading: 0.524 },
+    stages: [
+      { goal: 'Destroy the launch bays', radio: 'Look at the size of it! Four bays, two on each side. Shut them before it empties its hangars!', spawn: ['bay', 'bay', 'bay', 'bay', 'turret', 'turret', 'turret', 'turret'], need: ['bay'], launches: { kind: 'jackal', every: 40, most: 4, paid: 4 } },
+      { goal: 'Destroy both reactors or all six vents', radio: 'Bays are shut! Two ways to finish it: fly in through the stern, or burn the vents on its back.', spawn: ['reactor', 'reactor', 'vent', 'vent', 'vent', 'vent', 'vent', 'vent'], either: [['reactor'], ['vent']], hull: 'open' },
+      { goal: "Bonus: catch the officer's jet", radio: "It's burning! Get clear of it! Someone important is running from the bow. Your choice!", spawn: ['courier'], hull: 'burning', seconds: 60 },
     ],
   },
 ];
@@ -176,7 +198,12 @@ export const training: Mission[] = [
 export type Rank = 'S' | 'A' | 'B' | 'C';
 export const scoring = { timeBonus: 2000, deathCost: 500, S: 1.25, A: 0.95, B: 0.6 };
 /** Points on offer without chains, plus the whole time bonus. */
-export const fairScore = (m: Mission): number => m.stages.flatMap((s) => s.spawn).reduce((sum, k) => sum + targetInfo(k).points, 0) + scoring.timeBonus;
+export const fairScore = (m: Mission): number => m.stages.reduce((sum, s) => {
+  const worth = (kinds: AnyKind[]): number => s.spawn.filter((k) => kinds.includes(k)).reduce((n, k) => n + targetInfo(k).points, 0);
+  // Where there are several ways to win, only the cheapest is expected of you.
+  const ways = s.either?.map(worth) ?? [0];
+  return sum + worth(s.spawn) - ways.reduce((a, b) => a + b, 0) + Math.min(...ways) + (s.launches ? s.launches.paid * targetInfo(s.launches.kind).points : 0);
+}, scoring.timeBonus);
 /** Training: seconds, plus a few for every ring you missed. */
 export const missedRing = 5;
 export const rankByTime = (m: Mission, seconds: number): Rank => (seconds <= m.par ? 'S' : seconds <= m.par * 1.2 ? 'A' : seconds <= m.par * 1.5 ? 'B' : 'C');

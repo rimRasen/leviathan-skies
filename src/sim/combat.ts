@@ -1,4 +1,5 @@
 import { arms, cruise, type Arm, groundRules, groundTypes, groupRules, levels, sniper, type Level, type GroundKind, isGround, pilotTypes, shotRules, targetInfo, type AnyKind, type AssistTuning, type FlightTuning, type PilotType, type WeaponTuning } from '../data/tuning';
+import type { Boss } from './boss';
 import { cloudAt } from './clouds';
 import { decide, newMind, type Mind } from './ai';
 import { createJet, stepJet, type JetState } from './flight';
@@ -46,6 +47,8 @@ export interface Fighter {
   /** A named ace, and how he differs from others of his kind. */
   callsign?: string;
   own?: PilotType;
+  /** Points, where they differ from the usual for its kind. */
+  worth?: number;
 }
 /** `shot`: how easy it is to dodge, from how it was fired. 1 is average. */
 export interface Missile { pos: Vec3; prev: Vec3; dir: Vec3; speed: number; age: number; owner: Fighter; target: Fighter | null; decoyed: boolean; fooled: boolean; blind: number; arm: Arm | null; shot?: number }
@@ -57,7 +60,8 @@ export type CombatEvent =
   | { type: 'trick'; by: Fighter; trick: 'charge' | 'overshoot' | 'cloud' | 'counter' }
   | { type: 'hit'; by: Fighter; on: Fighter; pos: Vec3; weapon: 'missile' | 'gun' }
   | { type: 'destroyed'; by: Fighter | null; on: Fighter; pos: Vec3 }
-  | { type: 'missed'; by: Fighter; on: Fighter | null; pos: Vec3; decoyed: boolean };
+  | { type: 'missed'; by: Fighter; on: Fighter | null; pos: Vec3; decoyed: boolean }
+  | { type: 'struck'; by: Fighter; pos: Vec3 }; // a missile hit the hull, not a part of it
 
 /** Is there no ground in the way? */
 export function clearLine(a: Vec3, b: Vec3): boolean {
@@ -79,6 +83,8 @@ export class Combat {
   /** Kinds that matter for the objective: offered first as targets. */
   wanted: AnyKind[] | null = null;
   goal: Vec3 | null = null; // where bombers are heading
+  /** The leviathan in this mission: its hull can stop shots and locks, and jets steer round it. */
+  hull: Boss | null = null;
   private seed = 12345;
   private nextId = 0;
   private steps = 0;
@@ -151,7 +157,7 @@ export class Combat {
   private sees(f: Fighter, o: Fighter): boolean {
     const k = f.id * 4096 + o.id;
     let clear = this.lines.get(k);
-    if (clear === undefined) this.lines.set(k, (clear = clearLine(f.jet.pos, o.jet.pos)));
+    if (clear === undefined) this.lines.set(k, (clear = clearLine(f.jet.pos, o.jet.pos) && !this.hull?.blocks(f.jet.pos, o.jet.pos)));
     return clear;
   }
 
@@ -178,8 +184,8 @@ export class Combat {
     const fires = groundTypes[f.kind as GroundKind].fires;
     if (!fires) return;
     const range = fires === 'missiles' ? r.samRange : r.flakRange, gap = (o: Fighter): number => length(sub(o.jet.pos, f.jet.pos));
-    // On the flagship, its own hull is in the way: top guns can't see below it, the belly gun can't see above.
-    const clear = (o: Fighter): boolean => !f.mount || (f.mount.y > 0 ? o.jet.pos.y > f.jet.pos.y - 45 : o.jet.pos.y < f.jet.pos.y + 45);
+    // On the flagship, its own hull is in the way: top guns can't see below it, the belly gun can't see above. A solid hull does this by itself, in `sees`.
+    const clear = (o: Fighter): boolean => !f.mount || !!this.hull?.design.solid || (f.mount.y > 0 ? o.jet.pos.y > f.jet.pos.y - 45 : o.jet.pos.y < f.jet.pos.y + 45);
     const seen = this.foesOf(f).filter((o) => gap(o) < range && clear(o) && o.cover < 0.6 && this.sees(f, o)
       && (fires === 'guns' || f.mount || o.jet.pos.y - terrainHeight(o.jet.pos.x, o.jet.pos.z) > r.samFloor)).sort((a, b) => gap(a) - gap(b));
     const t = seen.includes(f.target!) ? f.target : seen[0] ?? null;
@@ -220,7 +226,7 @@ export class Combat {
     this.fly(f, controls, trigger, own, dt);
     if (type.style === 'sniper') this.snipe(f, type, dt);
     if (trigger.missile && f.target) f.target.shotWait = this.level.gap;
-    if (f.jet.pos.y < 2 || underground(f.jet.pos.x, f.jet.pos.y - 2, f.jet.pos.z)) this.destroy(f, null);
+    if (f.jet.pos.y < 2 || underground(f.jet.pos.x, f.jet.pos.y - 2, f.jet.pos.z) || (this.hull?.design.solid && this.hull.hits(f.jet.pos))) this.destroy(f, null);
   }
 
   /** A LANCER lines up from far off, then sends one long-range missile. */
@@ -350,9 +356,14 @@ export class Combat {
       // Fooled: it dives after the falling flare.
       if (m.fooled) m.dir = normalize(add(m.dir, vec(0, -w.missileTurn * DEG * dt * 1.5, 0)));
       m.pos = add(m.pos, scale(m.dir, m.speed * dt));
-      for (const f of this.foesOf(m.owner)) if (passed(m, f) < 13) {
-        for (const o of m.arm?.blast ? this.foesOf(m.owner) : []) if (o !== f && length(sub(o.jet.pos, m.pos)) < m.arm!.blast) this.damage(o, damage, m.owner, o.jet.pos, 'missile');
+      for (const f of this.foesOf(m.owner)) if (passed(m, f) < 13 + wide(f)) {
+        for (const o of m.arm?.blast ? this.foesOf(m.owner) : []) if (o !== f && length(sub(o.jet.pos, m.pos)) < m.arm!.blast && !this.hull?.blocks(m.pos, o.jet.pos)) this.damage(o, damage, m.owner, o.jet.pos, 'missile');
         if (f.alive) this.damage(f, damage, m.owner, m.pos, 'missile');
+        return false;
+      }
+      if (this.hull?.blocks(m.prev, m.pos)) {
+        if (t && !m.decoyed) this.events.push({ type: 'missed', by: m.owner, on: t, pos: m.pos, decoyed: false });
+        this.events.push({ type: 'struck', by: m.owner, pos: m.prev });
         return false;
       }
       if (m.age > (m.arm?.seconds ?? w.missileSeconds) || underground(m.pos.x, m.pos.y, m.pos.z)) {
@@ -368,8 +379,8 @@ export class Combat {
     this.bullets = this.bullets.filter((b) => {
       b.age += dt; b.prev = b.pos;
       b.pos = add(b.pos, scale(b.vel, dt));
-      for (const f of this.foesOf(b.owner)) if (passed(b, f) < w.gunRadius) { this.damage(f, w.gunDamage, b.owner, b.pos, 'gun'); return false; }
-      return b.age < w.gunRange / w.gunSpeed && !underground(b.pos.x, b.pos.y, b.pos.z);
+      for (const f of this.foesOf(b.owner)) if (passed(b, f) < w.gunRadius + wide(f)) { this.damage(f, w.gunDamage, b.owner, b.pos, 'gun'); return false; }
+      return b.age < w.gunRange / w.gunSpeed && !underground(b.pos.x, b.pos.y, b.pos.z) && !this.hull?.blocks(b.prev, b.pos);
     });
   }
 
@@ -387,6 +398,7 @@ export class Combat {
   }
 }
 
+const wide = (f: Fighter): number => (isGround(f.kind) ? groundTypes[f.kind].wide ?? 0 : 0);
 /** Closest the two came during this step, so fast shots can't skip through a target. */
 function passed(shot: { pos: Vec3; prev: Vec3 }, f: Fighter): number {
   const a = sub(shot.prev, f.prevPos), d = sub(sub(shot.pos, f.jet.pos), a);

@@ -61,8 +61,8 @@ it('ranks reward more than just finishing', () => {
   }
 });
 
-it('every mission has its own region and starts there, with bases inside it', () => {
-  expect(new Set(missions.map((m) => m.region)).size).toBe(missions.length);
+it('missions cover every region and start in their own, with bases inside it', () => {
+  expect(new Set(missions.map((m) => m.region)).size).toBe(5);
   for (const m of missions) {
     const w = new World(F, A, W, [], false);
     w.begin(m);
@@ -100,7 +100,7 @@ it('combat missions have no rings; every training course can be flown', () => {
 }, 120000);
 
 it('flying well brings the rival out, and the mission waits for him', () => {
-  for (const m of missions) {
+  for (const m of missions.filter((o) => o.rival)) {
     const w = new World(F, A, W, [], false), still = { ...neutralControls(), autopilot: true };
     w.begin({ ...m, rival: { ...m.rival!, earned: () => true } });
     for (let i = 0; i < 120 * 60 && !w.enemies().some((f) => f.callsign); i++) { w.player.hp = 100; w.jet.pos.y = Math.max(w.jet.pos.y, 3000); for (const f of w.needed()) w.combat.destroy(f, w.player); w.step(still); }

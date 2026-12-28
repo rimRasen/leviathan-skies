@@ -99,6 +99,21 @@ export function decide(f: Fighter, type: PilotType, combat: Combat, dt: number):
     c.throttle = 0.35;
     return { controls: c, trigger: t };
   }
+  if (type.style === 'runner') {
+    // Straight away from whoever is nearest, weaving, back towards the middle at the map's edge.
+    const from = nearest(combat.foesOf(f).filter((o) => !isGround(o.kind)), f), threat = combat.threats(f)[0], edge = Math.max(Math.abs(jet.pos.x), Math.abs(jet.pos.z)) > AREA_HALF - 3000;
+    if (threat && m.judged !== threat && length(sub(threat.pos, jet.pos)) < 1100) {
+      m.judged = threat; m.side = combat.random() < 0.5 ? -1 : 1;
+      t.flares = combat.random() < type.flareChance; m.breaks = breaksFrom(threat.shot ?? 1);
+    }
+    const off = edge ? vec(-jet.pos.x, 0, -jet.pos.z) : from && gap(f, from) < 2500 ? sub(jet.pos, from.jet.pos) : jet.path, flee = normalize(vec(off.x, 0, off.z)), weave = Math.sin(m.time * 0.9) * 0.45;
+    const low = terrainHeight(jet.pos.x + jet.path.x * 1500, jet.pos.z + jet.path.z * 1500) + 500 > jet.pos.y;
+    c.aim = normalize(add(add(normalize(vec(jet.path.x, 0, jet.path.z)), scale(flee, 0.6)), vec(-flee.z * weave, low ? 0.6 : 0, flee.x * weave)));
+    c.throttle = 0.65;
+    if (threat && length(sub(threat.pos, jet.pos)) < 1100) { c.aim = normalize(add(jet.path, vec(-jet.path.z * m.side * 1.5, 0, jet.path.x * m.side * 1.5))); c.highG = m.breaks; }
+    c.aim = combat.hull?.wayRound(jet.pos, jet.path, jet.speed, [1, 2]) ?? c.aim;
+    return { controls: c, trigger: t };
+  }
   if (type.style === 'sniper') {
     // Backs off from whoever is close, but shoots at someone far enough away, so one chaser can't silence it.
     const foes = combat.foesOf(f).filter((o) => !isGround(o.kind)), close0 = nearest(foes, f), away = nearest(foes.filter((o) => length(sub(o.jet.pos, jet.pos)) > sniper.min * 0.7), f);
@@ -265,6 +280,7 @@ export function decide(f: Fighter, type: PilotType, combat: Combat, dt: number):
     const away = sub(jet.pos, o.jet.pos), d = length(away);
     if (d > 0 && d < 45) c.aim = normalize(add(c.aim, scale(away, (0.25 * (45 - d)) / 45 / d)));
   }
+  c.aim = combat.hull?.wayRound(jet.pos, jet.path, jet.speed, [0.6, 1.4, 2.4, 3.4]) ?? c.aim;
   // Staying out of the ground beats everything else.
   for (const s of [0.8, 2, 3.5]) {
     const p = add(jet.pos, scale(jet.path, jet.speed * s));

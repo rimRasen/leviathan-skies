@@ -1,6 +1,6 @@
 # Leviathan Skies (working title)
 
-An arcade jet combat game that runs in the browser, made with [Three.js](https://threejs.org) and TypeScript. Five combat missions over five regions, a flying boss, endless waves, rival aces, a hangar with three jets, and four training courses.
+An arcade jet combat game that runs in the browser, made with [Three.js](https://threejs.org) and TypeScript. Six combat missions over five regions, two flying bosses, endless waves, rival aces, a hangar with three jets, and four training courses.
 
 ![Chasing cruise missiles through the canyon, seen from the cockpit](docs/canyon.jpg)
 ![A training ring above the volcano at night](docs/volcano.jpg)
@@ -207,3 +207,16 @@ Each mission has a `region` in `src/data/missions.ts`: 1 White Reach, 2 Red Wast
 ## Cruise missiles and rivals (2026-12-26)
 - Kind `dart` (`cruise` in `src/data/tuning.ts`) flies north along the canyon on rails. `Stage.run` says where the first one starts; reaching the station costs it 34 of 100.
 - `Mission.rival`: a named ace who joins the last stage if `earned` is true when that stage first begins. Not needed to win; the mission waits up to 45 s for him with the clock stopped. Shooting him down and finishing unlocks his paint (`paints` in `src/data/hangar.ts`, saved as `jet-rivals`).
+
+## Leviathans and the DROVER (2026-12-28)
+
+First stage of a bigger game: several colossal warships to hunt, then a war map. This one is grey boxes on purpose, to find out whether flying through it is fun before modelling it.
+
+- **Data:** `src/data/leviathans.ts` describes each warship: route, speed, part positions and hull boxes. The same boxes are drawn (`src/render/boss.ts`) and flown into (`src/sim/boss.ts`). The flagship is described there too, and keeps its Blender model.
+- **Solid hulls** (`solid`): missiles, bullets and locks stop at the DROVER's hull (`Boss.blocks`, `Combat.hull`). The flagship still lets shots through, as before. Other pilots steer round the boxes in `keepOut` (`Boss.wayRound`).
+- **Tunnel:** 160 x 90 m and 700 m long. Its doors open only on the straight legs of its route, because a simulated pilot mostly hit the walls when the hull was turning.
+- **Two ways to win a stage:** `either` in a stage. The two reactors inside pay 2,000 points more than the six vents on the back.
+- **Launch bays:** `launches` in a stage. Only the first four fighters are worth points.
+- **Last stage:** `seconds` ends it after a minute; the officer's jet is a bonus.
+- `tests/drover.test.ts` checks the tunnel, walls, route, both ways to win and that other jets stay out of the hull.
+- **Not there yet:** a real model, the hull's shadow on the land, its own sounds, and a hull that breaks in two.

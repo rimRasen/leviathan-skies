@@ -12,7 +12,7 @@ export function scriptedPilot(w: World, specials = false): () => void {
   return () => {
     i++;
     const c = neutralControls(), t = noTrigger();
-    const wanted = (w.mission ? w.needed() : w.enemies()).sort((a, b) => Number(b.kind === 'ox') - Number(a.kind === 'ox') || length(sub(a.jet.pos, p.jet.pos)) - length(sub(b.jet.pos, p.jet.pos)));
+    const wanted = (w.mission ? w.needed() : w.enemies()).filter((f) => f.kind !== 'reactor').sort((a, b) => Number(b.kind === 'ox') - Number(a.kind === 'ox') || length(sub(a.jet.pos, p.jet.pos)) - length(sub(b.jet.pos, p.jet.pos)));
     const foe = wanted[0], ring = w.nextRing();
     c.autopilot = !foe && !ring;
     if (ring) {
@@ -53,6 +53,13 @@ export function scriptedPilot(w: World, specials = false): () => void {
       // Hard turns sink, so near the ground it climbs away instead.
       const ahead = add(p.jet.pos, scale(p.jet.path, 500)), room = p.jet.pos.y - Math.max(0, terrainHeight(p.jet.pos.x, p.jet.pos.z), terrainHeight(ahead.x, ahead.z));
       c.highG = room > 400; if (room < 600) c.stickY = 1; }
+    // Goes round a leviathan's hull, never through it, and not into the ground on the way.
+    const round = w.boss?.wayRound(p.jet.pos, p.jet.path, p.jet.speed, [0.5, 1.2, 2]);
+    if (round) {
+      const next = add(p.jet.pos, scale(round, 900));
+      c.autopilot = c.highG = false; c.stickX = c.stickY = 0; c.throttle = 0.7;
+      c.aim = terrainHeight(next.x, next.z) + 200 > next.y ? normalize(vec(round.x, 0.5, round.z)) : round;
+    }
     w.step(c, t);
   };
 }
