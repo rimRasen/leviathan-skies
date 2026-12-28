@@ -95,7 +95,7 @@ public sealed partial class Menu : Control
                 Add(Press("Controls", () => Show(Page.Controls)), Press("Settings", () => Show(Page.Settings)), Press("Quit", () => Quit()));
                 break;
             case Page.Paused:
-                Add(Say("PAUSED", 54, p.Calm), Say(m.Tip, 17, new("9fb8ae")), Press("Continue", () => Continue(), true), Press("Start again", () => Fly()), Press("Controls", () => Show(Page.Controls)), Press("Settings", () => Show(Page.Settings)), Press("Quit", () => Quit()));
+                Add(Say("PAUSED", 54, p.Calm), Say(m.Tip, 17, new("9fb8ae")), Press("Continue", () => Continue(), true), Press("Start again", () => Fly()), Press("Controls", () => Show(Page.Controls)), Press("Settings", () => Show(Page.Settings)), Press("Start screen", () => Picked()), Press("Quit", () => Quit()));
                 break;
             case Page.Result when Last is { } r:
                 Add(Say(r.Lost ? "ALL TRUCKS LOST" : "MISSION COMPLETE", 40, r.Lost ? p.Danger : p.Calm), Say(r.Lost ? "The road is quiet. Tell the drivers sooner: stop under bombs, hide when they are hunted, run when the road is clear." : $"{r.Rank}", r.Lost ? 20 : 120, p.Goal));
@@ -116,7 +116,7 @@ public sealed partial class Menu : Control
                     Switch("Expert controls", s.Expert, v => s.Expert = v, "You roll and pull yourself. Off: point where you want to go."), Switch("Easy high-G turns", s.EasyHighG, v => s.EasyHighG = v, "Brake and hard steering together are enough."),
                     Slide("Camera shake", s.Shake, 0, 1, v => s.Shake = v), Slide("Wider view at speed", s.SpeedView, 0, 1, v => s.SpeedView = v), Switch("Bright flashes", s.Flashes, v => s.Flashes = v),
                     Slide("Display size", s.HudSize, 0.7f, 1.6f, v => s.HudSize = v), Pick("Display colours", names, s.HudColours, i => s.HudColours = i));
-                if (came == Page.Home) Add(Press("Speed test (about a minute)", () => Test()));
+                Add(Press(came == Page.Paused ? "Speed test (about a minute, ends this flight)" : "Speed test (about a minute)", () => Test()));
                 Add(Press("Back", () => Show(came), true));
                 break;
             case Page.Speed:

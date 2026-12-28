@@ -31,6 +31,14 @@ public sealed partial class Tryout(Func<string> state) : Node
             foreach (var (key, order) in new[] { (Key.Key5, "Stop"), (Key.Key6, "Hide"), (Key.Key4, "Run") }) { Press(key, true); yield return 0.2; Press(key, false); yield return 0.3; if (!state().Contains($"trucks {order}")) Want($"trucks {order}"); }
         }
         Press(Key.V, true); yield return 0.2; Press(Key.V, false); yield return 1; Press(Key.V, true); yield return 0.2; Press(Key.V, false);
-        Press(Key.R, true); yield return 0.2; Press(Key.R, false); yield return 0.3; while (state() == "loading") yield return 0.2; yield return 0.5; Want("flying"); GD.Print("tryout: all good");
+        Press(Key.R, true); yield return 0.2; Press(Key.R, false); yield return 0.3; while (state() == "loading") yield return 0.2; yield return 0.5; Want("flying");
+        // Out of a flight to the start screen, and into the speed test from the middle of a flight.
+        double Hit(Key k) { Press(k, true); Callable.From(() => Press(k, false)).CallDeferred(); return 0.3; }
+        yield return Hit(Key.Escape); for (int i = 0; i < 4; i++) yield return Hit(Key.Down);
+        yield return Hit(Key.Enter); while (state() == "loading") yield return 0.2; yield return 0.5; Want("menu Home");
+        yield return Hit(Key.Enter); while (state() == "loading") yield return 0.2; yield return 0.5; Want("flying");
+        yield return Hit(Key.Escape); for (int i = 0; i < 3; i++) yield return Hit(Key.Down);
+        yield return Hit(Key.Enter); Want("menu Settings"); yield return Hit(Key.Up); yield return Hit(Key.Enter); while (state() == "loading") yield return 0.2; yield return 0.5; Want("flying");
+        yield return Hit(Key.Escape); while (state() == "loading") yield return 0.2; yield return 0.5; Want("menu Speed"); GD.Print("tryout: all good");
     }
 }
