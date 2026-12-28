@@ -16,7 +16,7 @@ public sealed partial class CloudPass : CompositorEffect
     public readonly record struct Lamp(Vec At, float Reach, Vector3 Light);
 
     // Set each frame by Heavens.
-    public Vec Eye; public Look Look = Look.Noon; public int Steps = 80; public float Near = 1, FarEnd = 60000; public Boss? Hull; public Vec HullAt;
+    public Vec Eye; public Look Look = Look.Noon; public int Steps = 80; public float Near = 1, FarEnd = 60000; public Boss? Hull; public Vec HullAt; public float Flash;
     public readonly List<Lamp> Lamps = [];
     /// <summary>Cloud light and what shows through it; and distances. For shaders that draw see-through things.</summary>
     public Texture2Drd Front { get; private set; } = new(); public Texture2Drd Where { get; private set; } = new();
@@ -79,7 +79,7 @@ public sealed partial class CloudPass : CompositorEffect
         Put(l.Sun, 0.62f); Put(Look.Linear(l.Horizon, l.Sky)); Put(Look.Linear(l.Glow, 1.25f * l.Sky)); Put(l.Haze, l.Rain);
         Put(Look.Linear(l.Light, l.Power * 1.45f)); Put(Look.Linear(l.CloudSky, 0.72f * l.Sky)); Put(Look.Linear(l.CloudGround, 0.5f * l.Sky));
         Put(Pictures.CloudFrom, Pictures.GapScale); Put(Pictures.CloudSize, Steps);
-        if (Hull is { Gone: false } h) { var q = h.Rot.Inverse.Godot(); Put((HullAt - Eye).V3(), 1); Put(q.X, q.Y, q.Z, q.W); Put(120, 95, 520, 0); } else { Put(0, 0, 0, 0); Put(0, 0, 0, 1); Put(1, 1, 1, 0); }
+        if (Hull is { Gone: false } h) { var q = h.Rot.Inverse.Godot(); Put((HullAt - Eye).V3(), 1); Put(q.X, q.Y, q.Z, q.W); Put(120, 95, 520, Flash); } else { Put(0, 0, 0, 0); Put(0, 0, 0, 1); Put(1, 1, 1, Flash); }
         for (int i = 0; i < 8; i++) if (i < Lamps.Count) Put((Lamps[i].At - Eye).V3(), Lamps[i].Reach); else Put(0, 0, 0, 0);
         for (int i = 0; i < 8; i++) if (i < Lamps.Count) Put(Lamps[i].Light); else Put(0, 0, 0, 0);
         Buffer.BlockCopy(numbers, 0, bytes, 0, bytes.Length); rd.BufferUpdate(data, 0, (uint)bytes.Length, bytes);

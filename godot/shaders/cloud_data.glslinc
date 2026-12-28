@@ -16,7 +16,7 @@ layout(set = 0, binding = 0, std140) uniform Data {
 	vec4 box_size;      // w: steps
 	vec4 hull_at;       // a leviathan: middle, relative to the eye; w: 1 if there is one
 	vec4 hull_turn;     // world to hull, as a quaternion
-	vec4 hull_half;     // half its size
+	vec4 hull_half;     // half its size; w: how bright lightning is now
 	vec4 lamp_at[8];    // explosions and lightning that light the clouds, relative to the eye; w: reach
 	vec4 lamp[8];
 } u;

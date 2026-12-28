@@ -177,8 +177,11 @@ void fragment() {
 	ALBEDO = c;
 	EMISSION = emit;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(up + push), 0.0)).xyz);
-	ROUGHNESS = 0.95;
-	SPECULAR = 0.15 + 0.35 * snow;
+	// Rain makes bare ground dark and shiny, the road most of all.
+	float soaked = weather.y * (1.0 - snow);
+	ALBEDO = c * (1.0 - 0.32 * soaked);
+	ROUGHNESS = mix(0.95, 0.62, soaked);
+	SPECULAR = 0.15 + 0.35 * snow + 0.2 * soaked;
 	AO = mix(0.35, 1.0, land_sky.y);
 	AO_LIGHT_AFFECT = 0.0;
 }
