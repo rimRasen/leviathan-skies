@@ -111,6 +111,7 @@ The player said fights felt samey because enemies always flew straight at them. 
 | ACE + JACKAL | 13%, 5% | 16%, 32% |
 | 2 BOLT | 30%, 17% | 6%, 30% |
 
+- **Low flying:** `floor` in `pilotTypes` is how low a pilot follows you; at 180 it stays up and only hops over hills. The others look 4 s ahead ten times a second and take the nearest clear way, turning before climbing (`steerClear` in `src/sim/lowfly.ts`). `low` in `levels` turns this off for Cadet. An enemy that hits the ground while attacking you counts as your kill.
 - **Attacking:** a pilot in front of its target passes wide, over or under, then comes round behind (`swing` in `ai.ts`). `shotAngle` in `pilotTypes` says from how far round it may fire a missile. BOLTs still charge on purpose.
 - **Defending:** a pilot being lined up on picks a move from its `moves` list (break, climb, dive, scissors, cloud), never the same twice running. After up to three moves it gives an opening, attacks, or with chance `counter` turns on its hunter for 6 seconds.
 - **Arrival:** waves after the first come from any side except directly behind, on a crossing course.
