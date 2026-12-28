@@ -1,56 +1,72 @@
+using System.Collections.Generic;
 using Godot;
+using Leviathan.Sim;
+using Sky = Godot.Sky;
 
 namespace Leviathan.Game;
 
-/// <summary>Sky, sun, sea and clouds.</summary>
+/// <summary>Sky, sun, sea, clouds and weather. `Look` is what it is showing; `Turn` changes it slowly.</summary>
 public sealed partial class Heavens : Node3D
 {
-    private readonly ShaderMaterial clouds = new() { Shader = GD.Load<Shader>("res://shaders/clouds.gdshader"), RenderPriority = 1 };
-    private readonly MeshInstance3D sea;
-    private int frame;
+    private readonly ShaderMaterial sky, water;
+    private readonly MeshInstance3D sea; private readonly LandMap land;
+    private Look from = Look.Noon, to = Look.Noon; private double turning, turned; private Vector3 lit;
     public readonly DirectionalLight3D Sun;
     public readonly Environment Air;
+    public readonly CloudPass Clouds = new();
+    public Look Look { get; private set; } = Look.Noon;
 
-    public Heavens(Look look)
+    public Heavens(LandMap land)
     {
-        look.Apply();
-        var sky = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/sky.gdshader") };
-        sky.SetShaderParameter("zenith", look.Zenith); sky.SetShaderParameter("veil", look.Veil); sky.SetShaderParameter("disc", look.Disc); sky.SetShaderParameter("cover", look.Cover); sky.SetShaderParameter("noise", Pictures.Noise);
+        this.land = land;
+        sky = new() { Shader = GD.Load<Shader>("res://shaders/sky.gdshader") }; sky.SetShaderParameter("noise", Pictures.Noise);
         Air = new Environment
         {
             BackgroundMode = Environment.BGMode.Sky, Sky = new Sky { SkyMaterial = sky, RadianceSize = Sky.RadianceSizeEnum.Size256, ProcessMode = Sky.ProcessModeEnum.Quality },
             AmbientLightSource = Environment.AmbientSource.Sky, AmbientLightEnergy = 1.05f, ReflectedLightSource = Environment.ReflectionSource.Sky,
-            TonemapMode = Environment.ToneMapper.Agx, TonemapExposure = 1.25f, TonemapWhite = 8,
+            TonemapMode = Environment.ToneMapper.Agx, TonemapWhite = 8,
             SsaoEnabled = true, SsaoRadius = 6, SsaoIntensity = 2, SsaoPower = 1.4f,
-            GlowEnabled = true, GlowIntensity = 0.55f, GlowBloom = 0.02f, GlowHdrThreshold = 1.6f, GlowBlendMode = Environment.GlowBlendModeEnum.Additive,
-            AdjustmentEnabled = true, AdjustmentContrast = 1.17f, AdjustmentSaturation = 1.2f,
+            GlowEnabled = true, GlowIntensity = 0.5f, GlowBloom = 0.015f, GlowHdrThreshold = 1.8f, GlowBlendMode = Environment.GlowBlendModeEnum.Additive,
+            AdjustmentEnabled = true,
         };
-        AddChild(new WorldEnvironment { Environment = Air });
+        AddChild(new WorldEnvironment { Environment = Air, Compositor = new Compositor { CompositorEffects = [Clouds] } });
+        void Hand() { RenderingServer.GlobalShaderParameterSet("cloud_front", Clouds.Front); RenderingServer.GlobalShaderParameterSet("cloud_where", Clouds.Where); }
+        Hand(); Clouds.Changed += Hand;
         Sun = new DirectionalLight3D
         {
-            LightColor = look.Light, LightEnergy = look.Power, LightAngularDistance = 0.5f, ShadowEnabled = true, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits,
+            LightAngularDistance = 0.5f, ShadowEnabled = true, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits,
             DirectionalShadowMaxDistance = 5000, DirectionalShadowSplit1 = 0.012f, DirectionalShadowSplit2 = 0.07f, DirectionalShadowSplit3 = 0.3f, DirectionalShadowFadeStart = 0.85f, DirectionalShadowBlendSplits = true,
             ShadowBias = 0.06f, ShadowNormalBias = 1.2f, SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly,
         };
         AddChild(Sun);
-        Sun.LookAtFromPosition(look.Sun * 100, Vector3.Zero, Vector3.Up);
 
-        clouds.SetShaderParameter("field", Pictures.CloudField); clouds.SetShaderParameter("gap", Pictures.CloudGap); clouds.SetShaderParameter("detail", Pictures.CloudDetail);
-        clouds.SetShaderParameter("box_from", Pictures.CloudFrom); clouds.SetShaderParameter("box_size", Pictures.CloudSize); clouds.SetShaderParameter("gap_scale", Pictures.GapScale);
-        clouds.SetShaderParameter("sun_light", Look.Linear(look.Light, look.Power * 1.9f)); clouds.SetShaderParameter("sky_light", Look.Linear(look.CloudSky, 0.62f)); clouds.SetShaderParameter("ground_light", Look.Linear(look.CloudGround, 0.42f));
-        AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new(2, 2) }, MaterialOverride = clouds, ExtraCullMargin = 16384, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new(-1e6f, -1e6f, -1e6f), new(2e6f, 2e6f, 2e6f)) });
-
-        var water = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/sea.gdshader") };
-        water.SetShaderParameter("noise", Pictures.Noise); water.SetShaderParameter("deep", look.Sea);
+        water = new() { Shader = GD.Load<Shader>("res://shaders/sea.gdshader") };
+        water.SetShaderParameter("noise", Pictures.Noise);
         sea = new() { Mesh = new PlaneMesh { Size = new(90000, 90000), SubdivideWidth = 40, SubdivideDepth = 40 }, MaterialOverride = water, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(sea);
     }
-    /// <summary>How many steps each ray takes through the clouds.</summary>
-    public int Steps { set => clouds.SetShaderParameter("steps", value); }
 
-    public void Update(Vector3 eye)
+    /// <summary>Changes the sky at once.</summary>
+    public void Show(Look look) { from = to = look; turning = 0; Apply(look); }
+    /// <summary>Changes the sky over so many seconds.</summary>
+    public void Turn(Look look, double seconds) { if (look == to) return; from = Look; to = look; turning = seconds; turned = 0; }
+
+    private void Apply(Look look)
     {
-        clouds.SetShaderParameter("frame", (float)(frame = (frame + 1) % 64));
-        sea.Position = new(eye.X, 0, eye.Z);
+        Look = look; look.Apply(); Clouds.Look = look;
+        sky.SetShaderParameter("zenith", look.Zenith); sky.SetShaderParameter("veil", look.Veil); sky.SetShaderParameter("disc", look.Disc); sky.SetShaderParameter("cover", look.Cover);
+        sky.SetShaderParameter("deck", look.Deck); sky.SetShaderParameter("stars", look.Stars); sky.SetShaderParameter("power", look.Sky); sky.SetShaderParameter("size", look.Size);
+        water.SetShaderParameter("deep", look.Sea);
+        Air.TonemapExposure = look.Exposure; Air.AdjustmentContrast = look.Contrast; Air.AdjustmentSaturation = look.Saturation;
+        Sun.LightColor = look.Light; Sun.LightEnergy = look.Power; Sun.LookAtFromPosition(look.Sun * 100, Vector3.Zero, Vector3.Up);
+        // The map of mountain shadows is worked out again only when the sun has moved far enough to see.
+        if (look.Sun.Dot(lit) < 0.99995f) { lit = look.Sun; land.Relight(lit); }
+    }
+
+    public void Update(Vec eye, Vector3 at, double dt, Boss? hull, Vec hullAt)
+    {
+        if (turning > 0) { turned += dt; float t = (float)M.Smooth(0, 1, turned / turning); Apply(t >= 1 ? to : Look.Mix(from, to, t)); if (t >= 1) turning = 0; }
+        Clouds.Eye = eye; Clouds.Hull = hull; Clouds.HullAt = hullAt;
+        sea.Position = new(at.X, 0, at.Z);
     }
 }

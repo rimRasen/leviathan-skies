@@ -16,10 +16,13 @@ public sealed partial class Puffs : MultiMeshInstance3D
     private int next;
     private static float Glow(Color c) => c == Fire || c == Hot || c == Gold ? 1 : 0;
 
-    public Puffs(Look look)
+    private readonly ShaderMaterial m;
+    public void Show(Look look) { m.SetShaderParameter("sun_light", Look.Linear(look.Light, look.Power)); m.SetShaderParameter("sky_light", Look.Linear(look.CloudSky, 0.8f * look.Sky)); }
+
+    public Puffs()
     {
-        var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/smoke.gdshader"), RenderPriority = 2 }; // after the clouds
-        m.SetShaderParameter("noise", Pictures.Noise); m.SetShaderParameter("sun_light", Look.Linear(look.Light, look.Power)); m.SetShaderParameter("sky_light", Look.Linear(look.CloudSky, 0.8f));
+        m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/smoke.gdshader"), RenderPriority = 2 }; // after the clouds
+        m.SetShaderParameter("noise", Pictures.Noise);
         Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = new QuadMesh { Size = new(2, 2) }, InstanceCount = Most, VisibleInstanceCount = 0 };
         MaterialOverride = m; CastShadow = ShadowCastingSetting.Off; CustomAabb = new Aabb(new(-1e6f, -1e6f, -1e6f), new(2e6f, 2e6f, 2e6f));
     }

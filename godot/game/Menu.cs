@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Leviathan.Sim;
+using Sky = Leviathan.Sim.Sky;
 
 namespace Leviathan.Game;
 
@@ -16,7 +17,9 @@ public sealed partial class Menu : Control
     private readonly Settings settings; private readonly VBoxContainer page = new(); private readonly Label loading = new(); private readonly ColorRect cover = new() { Color = new("070d12") }, bar = new() { Color = Palette.All[0].Calm };
     private readonly Control panel; private Control? first;
     public Result? Last; public bool Best;
-    public enum Page { Home, Paused, Result, Settings, Controls }
+    /// <summary>Starts the speed test, and what it found.</summary>
+    public Action Test = () => { }; public string Report = "";
+    public enum Page { Home, Paused, Result, Settings, Controls, Speed }
     private Page came = Page.Home;
     public Page Now { get; private set; }
 
@@ -84,10 +87,10 @@ public sealed partial class Menu : Control
         switch (which)
         {
             case Page.Home:
-                Add(Say("LEVIATHAN SKIES", 54, p.Calm), Missions(), Say($"{m.Name}   ·   {Regions.Name(m.Region)}, dawn", 24, p.Goal), Say(m.Briefing), Say(m.Tip, 17, new("9fb8ae")));
+                Add(Say("LEVIATHAN SKIES", 54, p.Calm), Missions(), Say($"{m.Name}   ·   {Regions.Name(m.Region)}, {Look.Names[(int)(settings.Sky ?? m.Sky)].ToLowerInvariant()}", 24, p.Goal), Say(m.Briefing), Say(m.Tip, 17, new("9fb8ae")));
                 var jets = new HBoxContainer(); var about = Say(PlayerJet.All[settings.Jet].About, 17, new("9fb8ae")); var one = new ButtonGroup();
                 for (int i = 0; i < PlayerJet.All.Length; i++) { int n = i; var b = new Button { Text = PlayerJet.All[i].Name, ToggleMode = true, ButtonGroup = one, ButtonPressed = i == settings.Jet, SizeFlagsHorizontal = SizeFlags.ExpandFill }; b.Pressed += () => { settings.Jet = n; about.Text = PlayerJet.All[n].About; Save(); }; jets.AddChild(b); }
-                Add(jets, about, Pick("Enemy skill", Array.ConvertAll(Level.All, l => l.Label), settings.Level, i => settings.Level = i), Press("Take off", () => Fly(), true));
+                Add(jets, about, Pick("Sky", ["As the mission has it", .. Look.Names], settings.Sky is { } sky ? (int)sky + 1 : 0, i => { settings.Sky = i == 0 ? null : (Sky)(i - 1); Callable.From(() => { Show(Page.Home); Picked(); }).CallDeferred(); }), Pick("Enemy skill", Array.ConvertAll(Level.All, l => l.Label), settings.Level, i => settings.Level = i), Press("Take off", () => Fly(), true));
                 if (settings.Bests.TryGetValue(m.Id, out var record)) Add(Say($"Best: {record.Score}, rank {record.Rank}", 17, p.Goal));
                 Add(Press("Controls", () => Show(Page.Controls)), Press("Settings", () => Show(Page.Settings)), Press("Quit", () => Quit()));
                 break;
@@ -112,7 +115,12 @@ public sealed partial class Menu : Control
                     Switch("Invert mouse", s.InvertMouse, v => s.InvertMouse = v), Switch("Invert gamepad stick", s.InvertPad, v => s.InvertPad = v),
                     Switch("Expert controls", s.Expert, v => s.Expert = v, "You roll and pull yourself. Off: point where you want to go."), Switch("Easy high-G turns", s.EasyHighG, v => s.EasyHighG = v, "Brake and hard steering together are enough."),
                     Slide("Camera shake", s.Shake, 0, 1, v => s.Shake = v), Slide("Wider view at speed", s.SpeedView, 0, 1, v => s.SpeedView = v), Switch("Bright flashes", s.Flashes, v => s.Flashes = v),
-                    Slide("Display size", s.HudSize, 0.7f, 1.6f, v => s.HudSize = v), Pick("Display colours", names, s.HudColours, i => s.HudColours = i), Press("Back", () => Show(came), true));
+                    Slide("Display size", s.HudSize, 0.7f, 1.6f, v => s.HudSize = v), Pick("Display colours", names, s.HudColours, i => s.HudColours = i));
+                if (came == Page.Home) Add(Press("Speed test (about a minute)", () => Test()));
+                Add(Press("Back", () => Show(came), true));
+                break;
+            case Page.Speed:
+                Add(Say("SPEED TEST", 40, p.Calm), Say(Report, 15), Say("To pass these numbers on: copy them, then paste them into the chat.", 17, new("9fb8ae")), Press("Copy the numbers", () => DisplayServer.ClipboardSet(Report), true), Press("Test again", () => Test()), Press("Back", () => Show(Page.Home)));
                 break;
             case Page.Controls:
                 Add(Say("CONTROLS", 40, p.Calm));

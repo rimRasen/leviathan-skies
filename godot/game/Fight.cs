@@ -22,14 +22,16 @@ public sealed partial class Fight : Node3D
     private readonly Dictionary<int, Shown> jets = []; private readonly Dictionary<int, PartView> parts = []; private readonly Dictionary<int, RideView> rides = []; private readonly List<Wreck> wrecks = [];
     private readonly MultiMeshInstance3D missiles; private readonly List<(OmniLight3D Light, double Left, double Life, float Power)> bursts = [];
     private HullView? hull; private World? world;
+    /// <summary>The leviathan and where it is drawn, for the shadow it throws through the air.</summary>
+    public Vec HullAt => hull?.At ?? Vec.Zero;
     private double smokeWait, blastWait;
     private readonly Random dice = new(5);
     private double R => dice.NextDouble() - 0.5;
     private Vec Any(double size) => new(R * size, R * size, R * size);
 
-    public Fight(Look look)
+    public Fight()
     {
-        AddChild(Puffs = new(look)); AddChild(vapour); AddChild(tracers);
+        AddChild(Puffs = new()); AddChild(vapour); AddChild(tracers);
         var from = Models.FirstMesh("ground", "missile"); var turned = new SurfaceTool(); turned.AppendFrom(from.Mesh, 0, new Transform3D(new Basis(Vector3.Up, Mathf.Pi), Vector3.Zero));
         var shape = turned.Commit(); shape.SurfaceSetMaterial(0, from.Mesh.SurfaceGetMaterial(0));
         missiles = new() { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = shape, InstanceCount = 48, VisibleInstanceCount = 0 }, CustomAabb = new Aabb(new(-1e6f, -1e6f, -1e6f), new(2e6f, 2e6f, 2e6f)) };

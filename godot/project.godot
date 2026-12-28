@@ -75,3 +75,19 @@ haze_how={
 "type": "vec3",
 "value": Vector3(1.35, 3, 0.8)
 }
+weather={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+flash={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+cloud_front={
+"type": "sampler2D",
+"value": ""
+}
+cloud_where={
+"type": "sampler2D",
+"value": ""
+}

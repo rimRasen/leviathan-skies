@@ -41,6 +41,7 @@ void fragment() {
 	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, max(far, 1e-7), 1.0);
 	float room = length(v.xyz / v.w) - length(off);
 	a *= clamp(room / max(size * 0.5, 0.5) + 0.5, 0.0, 1.0);
+	a *= past_cloud(SCREEN_UV, length(off));
 	float haze = haze_amount(off, CAMERA_POSITION_WORLD.y + origin.y);
 	colour = mix(colour, haze_colour(normalize(off)), haze);
 	ALBEDO = colour * a;

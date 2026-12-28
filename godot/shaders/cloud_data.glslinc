@@ -1,0 +1,27 @@
+// What the three cloud steps are told each frame. Filled in by game/CloudPass.cs in this order.
+layout(set = 0, binding = 0, std140) uniform Data {
+	mat4 turn;          // camera to world, turning only
+	mat4 was;           // world, relative to the last eye, to the last picture
+	vec4 view;          // x, y: half the width and height of the view 1 m away; z, w: near and far
+	vec4 eye;           // on the map; w: frame
+	vec4 moved;         // eye now minus eye last frame; w: 1 if the last frame can be used
+	vec4 sun;           // w: how strong sunbeams are
+	vec4 haze_horizon;
+	vec4 haze_glow;
+	vec4 haze_how;      // w: rain
+	vec4 sun_light;
+	vec4 sky_light;
+	vec4 ground_light;
+	vec4 box_from;      // w: metres in one unit of `gap`
+	vec4 box_size;      // w: steps
+	vec4 hull_at;       // a leviathan: middle, relative to the eye; w: 1 if there is one
+	vec4 hull_turn;     // world to hull, as a quaternion
+	vec4 hull_half;     // half its size
+	vec4 lamp_at[8];    // explosions and lightning that light the clouds, relative to the eye; w: reach
+	vec4 lamp[8];
+} u;
+
+vec2 view_of(vec2 uv) { return vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0) * u.view.xy; }
+// Not yet normalised: 1 m deep.
+vec3 ray(vec2 uv) { return mat3(u.turn) * vec3(view_of(uv), -1.0); }
+float deep(float d) { return u.view.z * u.view.w / (u.view.z + d * (u.view.w - u.view.z)); }
