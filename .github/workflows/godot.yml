@@ -1,0 +1,74 @@
+# Tests the Godot version and builds it for Windows. From main, the build goes to https://github.com/rimRasen/leviathan-skies/releases/tag/godot-latest
+name: Godot version
+on:
+  push:
+    branches: [main]
+    paths: ['godot/**', '.github/workflows/godot.yml']
+  pull_request:
+    paths: ['godot/**', '.github/workflows/godot.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: godot-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet run -c Release
+        working-directory: godot/tests
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - name: Get Godot and what it needs to build for Windows
+        run: |
+          curl -fsSLo editor.zip $GODOT/Godot_v4.8-stable_mono_linux_x86_64.zip
+          curl -fsSLo templates.zip $GODOT/Godot_v4.8-stable_mono_export_templates.tpz
+          to=~/.local/share/godot/export_templates/4.8.stable.mono; mkdir -p $to ~/godot
+          unzip -q editor.zip -d ~/godot; unzip -qj templates.zip templates/version.txt 'templates/windows_release_x86_64*' -d $to; rm editor.zip templates.zip
+          ln -s ~/godot/*/Godot_v4.8-stable_mono_linux.x86_64 ~/godot/run
+      - name: Build
+        working-directory: godot
+        run: |
+          mkdir -p "build/Leviathan Skies"
+          ~/godot/run --headless --import
+          ~/godot/run --headless --export-release Windows "build/Leviathan Skies/LeviathanSkies.exe" 2>&1 | tee build.log
+          ! grep -E '^ERROR' build.log
+          test -f "build/Leviathan Skies/data_LeviathanSkies_windows_x86_64/LeviathanSkies.dll"
+      - uses: actions/upload-artifact@v5
+        with: { name: windows, path: godot/build, retention-days: 7 }
+  try:
+    # Presses real keys through the start screen, a flight, pause and restart, on Windows. There is no graphics card, so it is drawn slowly and very small.
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v6
+        with: { name: windows }
+      - shell: bash
+        env: { FAST: 1 }
+        run: |
+          "./Leviathan Skies/LeviathanSkies.console.exe" --rendering-driver d3d12 --audio-driver Dummy --resolution 192x108 -- tryout 2>&1 | tee try.log || true
+          grep 'tryout: all good' try.log
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [test, build, try]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v6
+        with: { name: windows }
+      - env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          zip -qr LeviathanSkies-Windows.zip "Leviathan Skies"
+          gh release view godot-latest >/dev/null 2>&1 || gh release create godot-latest --prerelease --target "$GITHUB_SHA" --title "Leviathan Skies for Windows (test build)" --notes "The newest Windows build of the Godot version. Unzip it, open the folder and start LeviathanSkies.exe. Windows may warn that it doesn't know the program: choose More info, then Run anyway."
+          gh release upload godot-latest LeviathanSkies-Windows.zip --clobber

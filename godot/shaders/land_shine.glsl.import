@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://mymhaiaqonur"
+path="res://.godot/imported/land_shine.glsl-0d94a15983eb66150257796c412ac21a.res"
+
+[deps]
+
+source_file="res://shaders/land_shine.glsl"
+dest_files=["res://.godot/imported/land_shine.glsl-0d94a15983eb66150257796c412ac21a.res"]
+
+[params]
+

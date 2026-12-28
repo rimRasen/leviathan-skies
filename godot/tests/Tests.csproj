@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The rules alone, without Godot: if something here needs the engine, this stops compiling. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>Leviathan.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="golden.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../sim/**/*.cs;../data/**/*.cs" />
+  </ItemGroup>
+</Project>
