@@ -1,7 +1,7 @@
 // The same air as air.gdshaderinc, for steps that run on their own on the graphics card. Change both together.
 vec3 haze_colour(vec3 dir) {
 	float s = max(dot(dir, u.sun.xyz), 0.0);
-	return mix(u.haze_horizon.xyz, u.haze_glow.xyz, pow(s, u.haze_how.y) * u.haze_how.z) + u.haze_glow.xyz * pow(s, 40.0) * 0.35;
+	return mix(u.haze_horizon.xyz, u.haze_glow.xyz, pow(s, u.haze_how.y) * u.haze_how.z) + u.haze_glow.xyz * pow(s, 40.0) * 0.35 + vec3(0.62, 0.70, 0.95) * u.hull_half.w * 0.16;
 }
 // How much air there is along a ray: thick near sea level, thin up high.
 float haze_depth(vec3 off, float eye_height) {

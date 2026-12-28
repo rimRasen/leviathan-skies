@@ -29,12 +29,14 @@ public sealed record Shape(string File, Color Paint, float Size, float[] Engines
 public sealed partial class JetView : Node3D
 {
     private const int Trail = 70;
+    private static readonly ArrayMesh heatShape = Models.Tube(1, 2.1f, 20, 8);
     private static readonly ArrayMesh flameShape = Models.Tube(0.8f, 0.22f);
     public readonly Shape Shape;
     private readonly List<(MeshInstance3D Mesh, ShaderMaterial Look)> flames = []; private readonly List<StandardMaterial3D> heats = [], paint = [];
     private readonly List<(Node3D Node, float Pitch, float Roll)> moving = [];
     private readonly Vec[][] trails = [new Vec[Trail], new Vec[Trail]]; private readonly float[] vapour = new float[Trail];
     private readonly OmniLight3D burner = new() { OmniRange = 26, LightColor = new("ff8a40"), LightEnergy = 0, ShadowEnabled = false };
+    private readonly List<(MeshInstance3D Mesh, bool Blinks)> marks = []; private ShaderMaterial heat = null!; private MeshInstance3D shimmer = null!;
     private Quaternion last = Quaternion.Identity; private float pitch, roll; private double trailWait;
 
     public JetView(Shape shape)
@@ -61,6 +63,12 @@ public sealed partial class JetView : Node3D
             body.AddChild(flame); flames.Add((flame, look)); heats.Add(heat);
         }
         burner.Position = new(0, 0, shape.EngineEnd + 3); body.AddChild(burner);
+        float half = shape.EngineSize * 0.9f + (shape.Engines.Length > 1 && shape.Engines.Length < 3 ? Math.Abs(shape.Engines[0]) : 0);
+        heat = new() { Shader = GD.Load<Shader>("res://shaders/heat.gdshader"), RenderPriority = -1 }; heat.SetShaderParameter("noise", Pictures.Noise);
+        shimmer = new() { Mesh = heatShape, MaterialOverride = heat, Position = new(0, shape.EngineDown, shape.EngineEnd + 0.4f), Scale = new(half, half, 17), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; body.AddChild(shimmer);
+        // Red on the left, green on the right, white behind, as on every aircraft.
+        void Lamp(Color c, Vector3 at, float size, bool blinks) { var m = new MeshInstance3D { Mesh = new SphereMesh { Radius = size, Height = size * 2, RadialSegments = 8, Rings = 4 }, MaterialOverride = Models.Glowing(c, 14), Position = at, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false }; body.AddChild(m); marks.Add((m, blinks)); }
+        Lamp(new("ff2a1a"), shape.Tip * new Vector3(-1, 1, 1), 0.11f, false); Lamp(new("28ff6a"), shape.Tip, 0.11f, false); Lamp(new("fff4e0"), new(0, 0.9f, shape.EngineEnd - 0.6f), 0.1f, true);
     }
 
     public void Place(Vec pos, Quaternion rot) { Position = Space.At(pos); Quaternion = rot; }
@@ -74,12 +82,14 @@ public sealed partial class JetView : Node3D
             f.Visible = burn > 0.05f; f.Scale = f.Scale with { Z = (1.2f + burn * 7) * (1 + 0.06f * Mathf.Sin((float)time * 90 + i * 2)) };
             look.SetShaderParameter("power", 0.6f + burn * 3.2f); heats[i].EmissionEnergyMultiplier = 0.25f + throttle + burn * 7;
         }
-        burner.LightEnergy = burn * 5;
+        burner.LightEnergy = burn * 5; heat.SetShaderParameter("power", 0.25f + throttle * 0.9f + burn * 0.8f);
         if (dt <= 0) return;
         var turn = last.Inverse() * Quaternion; last = Quaternion; float k = 2 * (turn.W < 0 ? -1 : 1) / dt, ease = Math.Min(1, dt * 9);
         pitch += (Mathf.Clamp(turn.X * k * 0.45f, -0.4f, 0.4f) - pitch) * ease; roll += (Mathf.Clamp(-turn.Z * k * 0.16f, -0.35f, 0.35f) - roll) * ease;
         foreach (var (node, p, r) in moving) node.Rotation = node.Rotation with { X = p * pitch + r * roll };
     }
+    /// <summary>The coloured lights on wings and tail. `on`: 0 by day to 1 at night.</summary>
+    public void Lights(float on, double time) { foreach (var (m, blinks) in marks) m.Visible = on > 0.3f && (!blinks || time % 1.2 < 0.12); }
     /// <summary>Wingtip vapour, stronger the harder the turn.</summary>
     public void Vapour(Ribbons ribbons, Vec pos, Quaternion rot, double g, bool fresh, float dt)
     {

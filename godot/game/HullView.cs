@@ -63,7 +63,7 @@ public sealed partial class HullView : Node3D
         }
         foreach (var f in flames) { f.Visible = !boss.Burning; f.Scale = f.Scale with { Z = 190 * (1 + 0.05f * Mathf.Sin((float)time * 43)) }; }
         foreach (var l in engines) l.LightEnergy = boss.Falling ? 0 : boss.Burning ? 2 : 9;
-        if (throat != null) throat.AlbedoColor = Colors.White * (boss.Falling ? 0.03f : boss.Burning ? 0.5f : 4);
+        if (throat != null) throat.AlbedoColor = Colors.White * (boss.Falling ? 0.03f : boss.Burning ? 0.4f : 1.6f);
         // Each half slides apart behind the roof and floor.
         float ty = (float)boss.Design.Tunnel.Y, open = (float)boss.Doors;
         foreach (var (door, up) in doors) { door.Visible = open < 1; door.Scale = new(1, Math.Max(0.001f, 1 - open), 1); door.Position = door.Position with { Y = up * ty * (1 + open) * 0.5f }; }

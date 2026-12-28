@@ -24,7 +24,7 @@ public sealed partial class Puffs : MultiMeshInstance3D
         m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/smoke.gdshader"), RenderPriority = 2 }; // after the clouds
         m.SetShaderParameter("noise", Pictures.Noise);
         Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = new QuadMesh { Size = new(2, 2) }, InstanceCount = Most, VisibleInstanceCount = 0 };
-        MaterialOverride = m; CastShadow = ShadowCastingSetting.Off; CustomAabb = new Aabb(new(-1e6f, -1e6f, -1e6f), new(2e6f, 2e6f, 2e6f));
+        MaterialOverride = m; CastShadow = ShadowCastingSetting.Off; Layers = 2; /* scorch marks only paint layer 1 */ CustomAabb = new Aabb(new(-1e6f, -1e6f, -1e6f), new(2e6f, 2e6f, 2e6f));
     }
     /// <summary>`strength`: how solid or bright. `slow`: how quickly the air stops it.</summary>
     public void Add(Vec at, Vec vel, double life, double from, double to, Color a, Color b, float strength = 1, float slow = 1.5f)

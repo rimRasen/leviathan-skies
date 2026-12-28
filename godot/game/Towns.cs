@@ -9,7 +9,7 @@ namespace Leviathan.Game;
 /// <summary>Villages of houses modelled in Blender (art/scenery.py), thirty across the map and one at each end of the market road.</summary>
 public sealed partial class Towns : Node3D
 {
-    private readonly List<(Node3D Node, Vec At)> all = []; private int moves = -1;
+    private readonly List<(Node3D Node, Vec At)> all = []; private int moves = -1; private readonly HashSet<StandardMaterial3D> windows = []; private readonly List<OmniLight3D> streets = [];
 
     public Towns()
     {
@@ -40,12 +40,21 @@ public sealed partial class Towns : Node3D
             list.Add(new(new Basis(Vector3.Up, a).Scaled(Vector3.One * size), (new Vec(px, h, pz) - middle).V3()));
         }
         var node = new Node3D(); AddChild(node); all.Add((node, middle));
+        // Pools of warm street light. The villages are the only thing that shines down there at night.
+        for (int i = 0; i < 5; i++) { double a = i * 1.2566 + turn, d = i == 0 ? 0 : reach * 19; double px = Math.Cos(a) * d, pz = Math.Sin(a) * d; var l = new OmniLight3D { LightColor = new("ff9d4a"), OmniRange = 120, OmniAttenuation = 1.4f, LightSpecular = 0, Visible = false, DistanceFadeEnabled = true, DistanceFadeBegin = 9000, DistanceFadeLength = 3000, Position = new((float)px, (float)(Land.Height(x + px, z + pz) - middle.Y) + 24, (float)pz) }; node.AddChild(l); streets.Add(l); }
         foreach (var (kind, list) in lists) foreach (var piece in Models.Meshes(Models.Part("scenery", kind, [])))
         {
+            for (int k = 0; k < piece.Mesh.GetSurfaceCount(); k++) if (piece.Mesh.SurfaceGetMaterial(k) is StandardMaterial3D { ResourceName: "window" } w) windows.Add(w);
             var m = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = piece.Mesh, InstanceCount = list.Count };
             for (int i = 0; i < list.Count; i++) m.SetInstanceTransform(i, list[i]);
             node.AddChild(new MultiMeshInstance3D { Multimesh = m, VisibilityRangeEnd = 14000 });
         }
+    }
+    /// <summary>Lights in the windows and streets, when it is dark enough for them.</summary>
+    public void Show(Look look)
+    {
+        foreach (var w in windows) { w.EmissionEnabled = look.Lamps > 0.05f; w.Emission = new("ffb765"); w.EmissionEnergyMultiplier = 4.5f * look.Lamps * look.Lamps; }
+        foreach (var l in streets) { l.LightEnergy = 26 * look.Lamps * look.Lamps; l.Visible = look.Lamps > 0.3f; }
     }
     public void Update() { if (moves == Space.Moves) return; moves = Space.Moves; foreach (var (node, at) in all) node.Position = Space.At(at); }
 }

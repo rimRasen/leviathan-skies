@@ -15,7 +15,7 @@ float past_cloud(vec2 screen, float away) { return mix(1.0, texture(cloud_front,
 
 vec3 haze_colour(vec3 dir) {
 	float s = max(dot(dir, sun_dir), 0.0);
-	return mix(haze_horizon, haze_glow, pow(s, haze_how.y) * haze_how.z) + haze_glow * pow(s, 40.0) * 0.35;
+	return mix(haze_horizon, haze_glow, pow(s, haze_how.y) * haze_how.z) + haze_glow * pow(s, 40.0) * 0.35 + vec3(0.62, 0.70, 0.95) * flash.w * 0.16;
 }
 // Thick near sea level, thin up high.
 float haze_amount(vec3 off, float eye_height) {

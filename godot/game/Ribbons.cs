@@ -9,6 +9,8 @@ public sealed partial class Ribbons : MeshInstance3D
     private readonly ArrayMesh shape = new();
     private readonly List<Vector3> points = []; private readonly List<Color> colours = []; private readonly List<Vector2> across = [];
     private Vector3 eye;
+    /// <summary>The light that falls on it, for vapour. Glowing things leave this alone.</summary>
+    public Vector3 Tint { set => ((ShaderMaterial)MaterialOverride).SetShaderParameter("tint", value); }
 
     public Ribbons(float bright, int priority)
     {

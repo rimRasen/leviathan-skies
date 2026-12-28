@@ -20,6 +20,7 @@ public sealed partial class Fight : Node3D
     public readonly Puffs Puffs;
     private readonly Ribbons vapour = new(1, 3), tracers = new(9, 3);
     private readonly Dictionary<int, Shown> jets = []; private readonly Dictionary<int, PartView> parts = []; private readonly Dictionary<int, RideView> rides = []; private readonly List<Wreck> wrecks = [];
+    private readonly Marks marks = new(); private readonly List<(Vec At, Vec Vel, double Left)> shards = [];
     private readonly MultiMeshInstance3D missiles; private readonly List<(OmniLight3D Light, double Left, double Life, float Power)> bursts = [];
     private HullView? hull; private World? world;
     /// <summary>The leviathan and where it is drawn, for the shadow it throws through the air.</summary>
@@ -31,7 +32,7 @@ public sealed partial class Fight : Node3D
 
     public Fight()
     {
-        AddChild(Puffs = new()); AddChild(vapour); AddChild(tracers);
+        AddChild(Puffs = new()); AddChild(vapour); AddChild(tracers); AddChild(marks);
         var from = Models.FirstMesh("ground", "missile"); var turned = new SurfaceTool(); turned.AppendFrom(from.Mesh, 0, new Transform3D(new Basis(Vector3.Up, Mathf.Pi), Vector3.Zero));
         var shape = turned.Commit(); shape.SurfaceSetMaterial(0, from.Mesh.SurfaceGetMaterial(0));
         missiles = new() { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = shape, InstanceCount = 48, VisibleInstanceCount = 0 }, CustomAabb = new Aabb(new(-1e6f, -1e6f, -1e6f), new(2e6f, 2e6f, 2e6f)) };
@@ -42,7 +43,7 @@ public sealed partial class Fight : Node3D
     /// <summary>Starts again with another battle.</summary>
     public void Show(World next)
     {
-        world = next; Puffs.Clear();
+        world = next; Puffs.Clear(); marks.Clear(); shards.Clear();
         foreach (var j in jets.Values) j.View.QueueFree();
         foreach (var p in parts.Values) p.QueueFree();
         foreach (var r in rides.Values) r.QueueFree();
@@ -52,6 +53,11 @@ public sealed partial class Fight : Node3D
         hull?.QueueFree(); hull = null;
         if (next.Boss != null) AddChild(hull = new(next.Boss));
     }
+    /// <summary>The light on smoke, vapour and jets for this sky.</summary>
+    public void Show(Look look) { Puffs.Show(look); vapour.Tint = Look.Linear(look.Light, look.Power * 0.22f) + Look.Linear(look.CloudSky, 0.5f * look.Sky); lamps = look.Lamps; }
+    private float lamps;
+    /// <summary>Explosions bright enough to light the clouds.</summary>
+    public void Glow(List<CloudPass.Lamp> to) { foreach (var (l, left, life, power) in bursts) if (left > 0 && power > 20 && to.Count < 7) to.Add(new(Space.Map(l.Position), l.OmniRange * 5, new Vector3(1, 0.5f, 0.2f) * (power * 0.035f * (float)(left / life)))); }
     public JetView? Jet(Fighter f) => jets.GetValueOrDefault(f.Id)?.View;
 
     private void Light(Vec at, float power, float range, double life)
@@ -68,6 +74,9 @@ public sealed partial class Fight : Node3D
             Puffs.Add(at, v, 0.14, 10 * size, 17 * size, Puffs.Hot, Puffs.Hot, bright); // flash
             Light(at, (float)(30 * size), (float)(90 * size), 0.35);
             for (int i = 0; i < 14 * size; i++) Puffs.Add(at, v + Any(300), 0.4 + dice.NextDouble() * 0.8, 0.5, 0.15, Puffs.Hot, Puffs.Fire); // sparks
+            // Burning pieces that fly out and draw smoke after them.
+            for (int i = 0; i < Math.Min(9, 3 + size * 2) && shards.Count < 60; i++) shards.Add((at, v * 0.7 + Any(170 + 25 * size) + new Vec(0, 35, 0), 0.9 + dice.NextDouble() * 1.3));
+            marks.Scorch(at, 4.6 * size);
             for (int i = 0; i < 7 * size; i++) Puffs.Add(at + Any(4 * size), v * 0.5 + Any(42) + new Vec(0, 6, 0), 2.2 + dice.NextDouble() * 2.4, 3 * size, 11 * size, Puffs.Dark, Puffs.Smoke, 0.9f); // smoke that hangs
         }
         // A bright core that is gone in a moment, then a little grey smoke. `v`: it carries on the way the target was going.
@@ -93,7 +102,7 @@ public sealed partial class Fight : Node3D
                 for (int i = 0; i < 14; i++) Explode(hull.Place(new(R * 260, 0, R * 900)) with { Y = g.Pos.Y + dice.NextDouble() * 80 }, 7, new(0, 30, 0));
                 break;
             case BombBurst b:
-                Explode(b.Pos + new Vec(0, 4, 0), 4, new(0, 25, 0));
+                Explode(b.Pos + new Vec(0, 4, 0), 4, new(0, 25, 0)); marks.Burn(b.Pos, 14, 0.9);
                 for (int i = 0; i < 14; i++) Puffs.Add(b.Pos, new Vec(R * 90, 30 + dice.NextDouble() * 80, R * 90), 2.5 + dice.NextDouble() * 2, 5, 24, Puffs.Dust, Puffs.Dust, 0.9f); // earth thrown up
                 break;
             case Hit h when h.On.Ground: if (parts.TryGetValue(h.On.Id, out var hitPart)) hitPart.FlashFor = Calm ? 0 : 0.12; Explode(h.Pos, h.Missile ? 1 : 0.25, Going(h.On)); break;
@@ -123,7 +132,7 @@ public sealed partial class Fight : Node3D
                 }
                 break;
             case Crashed c:
-                Explode(c.Pos, 3, new(0, 20, 0));
+                Explode(c.Pos, 3, new(0, 20, 0)); marks.Burn(c.Pos, 60, 1.6);
                 if (jets.Remove(c.Who.Fighter.Id, out var own)) own.View.QueueFree();
                 break;
             case FlaresOut f:
@@ -181,14 +190,14 @@ public sealed partial class Fight : Node3D
                     if (!rides.TryGetValue(f.Id, out var ride)) { rides[f.Id] = ride = new(f.Kind, f.Id); AddChild(ride); }
                     ride.Place(f, at, world.Time, (float)dt, eye);
                     if (f.Alive) { At[f.Id] = at; if (smoke && Math.Abs(f.Ride.Speed) > 8 && dice.NextDouble() < 0.12) Puffs.Add(at - f.Jet.Path * 5, Going(f) * 0.3 + new Vec(0, 2, 0), 2.5, 1.5, 6, Puffs.Dust, Puffs.Dust, 0.35f); }
-                    else if (smoke && dice.NextDouble() < 0.25) Puffs.Add(at + new Vec(0, 2, 0), new(5, 16, 3), 8, 3, 24, dice.NextDouble() < 0.3 ? Puffs.Fire : Puffs.Dark, Puffs.Dark, 0.9f);
+                    else if (smoke && dice.NextDouble() < 0.25) Puffs.Add(at + new Vec(0, 2, 0), new(9 + dice.NextDouble() * 5, 13 + dice.NextDouble() * 6, 5), 8, 3, 26, dice.NextDouble() < 0.3 ? Puffs.Fire : Puffs.Dark, Puffs.Smoke, 0.7f, 0.12f);
                     continue;
                 }
                 if (f.Mount == null) continue;
                 if (!parts.TryGetValue(f.Id, out var part)) { parts[f.Id] = part = new(f.Kind, f.Mount.Value.X < 0); AddChild(part); }
                 part.Position = Space.At(at); part.Quaternion = f.Jet.Rot.Godot();
                 part.Update(world.Time, dt, f.Target is { } t ? (f.Jet.Rot.Inverse.Rotate(t.Jet.Pos - at)).V3() : null);
-                if (f.Alive) At[f.Id] = at; else if (smoke && dice.NextDouble() < 0.3) Puffs.Add(at + new Vec(0, 4, 0), Going(f) * 0.5 + new Vec(6, 28, 4), 7, 6, 36, Puffs.Dark, Puffs.Dark, 0.9f);
+                if (f.Alive) At[f.Id] = at; else if (smoke && dice.NextDouble() < 0.3) Puffs.Add(at + new Vec(0, 4, 0), Going(f) * 0.5 + new Vec(6, 28, 4), 7, 6, 36, Puffs.Dark, Puffs.Smoke, 0.75f, 0.4f);
                 continue;
             }
             if (!f.Alive) { if (jets.Remove(f.Id, out var lost)) lost.View.QueueFree(); continue; }
@@ -199,7 +208,7 @@ public sealed partial class Fight : Node3D
             }
             var rot = f.PrevRot.Godot().Slerp(f.Jet.Rot.Godot(), (float)alpha);
             bool fresh = jet.Fresh || (at - jet.At).Length > 150; jet.At = at; jet.Rot = rot; jet.Fresh = false;
-            jet.View.Place(at, rot); jet.View.Animate(f.Jet, world.Time, (float)dt); jet.View.Visible = f != hide;
+            jet.View.Place(at, rot); jet.View.Animate(f.Jet, world.Time, (float)dt); jet.View.Lights(lamps, world.Time + f.Id * 0.37); jet.View.Visible = f != hide;
             if (dt > 0) jet.View.Vapour(vapour, at, rot, f.Jet.GLoad, fresh, (float)dt);
             if (jet.Flash > 0 && (jet.Flash -= dt) <= 0) jet.View.Flash(0); else if (jet.Flash > 0) jet.View.Flash(Calm ? 0.2f : 0.8f);
             At[f.Id] = at;
@@ -238,12 +247,19 @@ public sealed partial class Fight : Node3D
             w.Left -= dt; w.Vel += new Vec(0, -45 * dt, 0); w.At += w.Vel * dt; w.Rot = (w.Rot * new Quaternion(w.Axis, (float)dt * 5)).Normalized(); w.View.Place(w.At, w.Rot);
             if (smoke) Puffs.Add(w.At, new(0, 8, 0), 3, 2.2, 7, Puffs.Fire, Puffs.Dark);
             if (w.Left > 0 && w.At.Y > Land.Surface(w.At.X, w.At.Z)) continue;
-            Explode(w.At, 1.9); w.View.QueueFree(); wrecks.Remove(w);
+            Explode(w.At, 1.9); if (w.Left > 0) marks.Burn(w.At, 70, 1.5); w.View.QueueFree(); wrecks.Remove(w);
         }
         for (int i = 0; i < bursts.Count; i++) if (bursts[i].Left > 0)
         {
             var (l, left, life, power) = bursts[i]; left -= dt; l.LightEnergy = power * (float)Math.Max(0, left / life); l.Visible = left > 0; bursts[i] = (l, left, life, power);
         }
+        for (int i = shards.Count - 1; i >= 0; i--)
+        {
+            var (at, vel, left) = shards[i]; Vec to = at + vel * dt; vel = vel * Math.Exp(-dt * 0.5) + new Vec(0, -26 * dt, 0); left -= dt;
+            if (smoke) Puffs.Add(at, vel * 0.15, 1.1 + left * 0.6, 0.5, 2.1, Puffs.Fire, Puffs.Dark, 0.7f);
+            if (left <= 0 || to.Y < Land.Surface(to.X, to.Z)) shards.RemoveAt(i); else shards[i] = (to, vel, left);
+        }
+        marks.Update(dt, Puffs, eye);
         Puffs.Update(dt, eye);
     }
 

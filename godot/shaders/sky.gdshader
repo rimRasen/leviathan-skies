@@ -57,6 +57,6 @@ void sky() {
 	}
 	if (size > 0.0) c += disc * (smoothstep(1.0 - 1.5e-4 * size * size, 1.0 - 0.7e-4 * size * size, s) * mix(24.0, 3.2, stars) + pow(s, 1500.0 / size) * mix(3.0, 0.35, stars)) * smoothstep(-0.02, 0.02, d.y);
 	// Lightning brightens the sky round where it strikes.
-	c += vec3(0.62, 0.70, 0.95) * flash.w * (0.10 + 0.9 * pow(max(dot(normalize(vec3(d.x, d.y * 0.7, d.z)), flash.xyz), 0.0), 5.0));
+	c += vec3(0.62, 0.70, 0.95) * flash.w * (0.42 * pow(max(dot(normalize(vec3(d.x, d.y * 0.7, d.z)), flash.xyz), 0.0), 5.0));
 	COLOR = c;
 }
