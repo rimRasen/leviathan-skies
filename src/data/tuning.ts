@@ -163,7 +163,7 @@ export type Kind = keyof typeof pilotTypes;
 export const cruise = { speed: 185, height: 105, gap: 650 };
 
 /** Targets on the ground. */
-export const groundTypes: Record<'sam' | 'flak' | 'depot' | 'station' | 'engine' | 'turret' | 'launcher' | 'core' | 'bay' | 'vent' | 'reactor', { label: string; hp: number; points: number; fires?: 'missiles' | 'guns'; wide?: number /* metres added to how near a shot must pass */ }> = {
+export const groundTypes: Record<'sam' | 'flak' | 'depot' | 'station' | 'engine' | 'turret' | 'launcher' | 'core' | 'bay' | 'vent' | 'reactor' | 'seeder', { label: string; hp: number; points: number; fires?: 'missiles' | 'guns'; wide?: number /* metres added to how near a shot must pass */ }> = {
   /** Fires missiles at whatever it can see. Fly low or behind a hill and it can't. */
   sam: { label: 'SAM', hp: 50, points: 300, fires: 'missiles' },
   /** Dangerous close up, harmless from far away. */
@@ -181,6 +181,8 @@ export const groundTypes: Record<'sam' | 'flak' | 'depot' | 'station' | 'engine'
   bay: { label: 'LAUNCH BAY', hp: 100, points: 400, wide: 12 },
   vent: { label: 'VENT', hp: 100, points: 200 },
   reactor: { label: 'REACTOR', hp: 50, points: 1600, wide: 14 },
+  /** Makes a quarter of WHITEOUT's storm. */
+  seeder: { label: 'STORM MAKER', hp: 100, points: 500, wide: 8 },
 };
 export type GroundKind = keyof typeof groundTypes;
 export type AnyKind = Kind | GroundKind;
@@ -198,6 +200,17 @@ export const groundRules = {
   flakSpread: 0.05,
   turretSpread: 0.075, // guns on the flagship
   depotBlast: 110, // metres
+};
+
+/** WHITEOUT: a leviathan that hides in a storm of its own making, and lights itself up to find you. */
+export const stormRules = {
+  every: 15, // seconds from one pulse to the next
+  lit: 5, // how long each pulse shows its parts through the cloud, and lets it fire
+  charge: 3, // warning before a pulse
+  hide: 0.6, // cloud this deep hides you from the pulse
+  haze: 0.3, // how white the storm looks from inside, compared with other cloud: you must see the hull in time
+  grow: 8, // seconds a new storm takes to spread
+  sight: 0.45, // the storm sight you win: cloud hinders your locks this much as before
 };
 
 export const groupRules = {

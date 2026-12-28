@@ -1,5 +1,6 @@
 import type { Box, Leviathan } from '../data/leviathans';
-import type { GroundKind } from '../data/tuning';
+import { stormRules, type GroundKind } from '../data/tuning';
+import { thickness, type Lobe } from './clouds';
 import type { Fighter } from './combat';
 import { add, mulQuat, normalize, quatFromRotation, rotate, scale, smoothstep, sub, vec, type Quat, type Vec3 } from './math';
 import { terrainHeight } from './terrain';
@@ -9,6 +10,9 @@ const SINK_SECONDS = 60, DOOR_SECONDS = 5, DOOR_MARGIN = 2;
 const FIRE_WAIT = 0.8, FIRE_SPEED = 260, FIRE_LENGTH = 330;
 /** Metres into the first leg where an oval starts, so that you begin behind it over the right country. */
 const OVAL_START = 2500;
+
+/** Part of a leviathan's storm. It moves with the hull until its maker is destroyed, then hangs where it was. */
+export interface Bank { lobes: Lobe[]; size: number; pos: Vec3; rot: Quat; loose: boolean }
 
 /** A flying warship: follows its route, carrying its parts. It can be flown into, but only the parts take damage. */
 export class Boss {
@@ -28,6 +32,12 @@ export class Boss {
   lowered = false;
   /** Seconds since it began to fall. */
   fallTime = 0;
+  /** Its storm, oldest first. */
+  banks: Bank[] = [];
+  /** Seconds until the next pulse, and seconds the present one still lights it up. */
+  pulseIn = stormRules.every;
+  lit = 0;
+  private spot: Vec3; private turnTo = 0; // hunting: where it is and which way it flies
   private along = 0; // radians on a circle, metres on an oval
   private lean = 0;
   private sink = 0;
@@ -38,14 +48,36 @@ export class Boss {
   constructor(readonly design: Leviathan, private centre: Vec3, private heading = 0, private low?: { radius: number; height: number }) {
     if (design.route.kind === 'oval') this.along = OVAL_START;
     this.reach = Math.max(...design.hull.flatMap((b) => [b.min, b.max]).map((p) => Math.hypot(p.x, p.y, p.z)));
+    this.spot = centre; this.turnTo = heading;
     this.pos = this.prev = this.at(); this.rot = this.facing();
     this.setDoors(0);
+    if (design.storm) this.gather(1);
+  }
+  /** Wraps itself in a new storm. Banks it has already lost stay where they are. */
+  gather(size = 0): void { for (const lobes of this.design.storm ?? []) this.banks.push({ lobes, size, pos: this.pos, rot: this.rot, loose: false }); }
+  /** A storm maker is gone: its bank stays behind. */
+  shed(n: number): void { const b = this.banks[n]; if (b) b.loose = true; }
+  /** How brightly it glows: 0 dark, up to 0.35 while it charges, 1 while the pulse shows it. Rises and falls smoothly. */
+  get glow(): number {
+    if (!this.design.storm || this.falling) return 0;
+    if (this.lit > 0) return Math.min(1, 0.35 + (stormRules.lit - this.lit) * 3, this.lit * 1.5);
+    return this.pulseIn < stormRules.charge ? 0.35 * (1 - this.pulseIn / stormRules.charge) : 0;
+  }
+  /** How deep in its storm a place is: 0 clear, 1 deep. */
+  fogAt(p: Vec3): number {
+    let thick = 0;
+    for (const b of this.banks) {
+      const d = sub(p, b.pos);
+      if (thick < 1 && Math.abs(d.y) < 500 && Math.hypot(d.x, d.z) < 1400) thick = Math.max(thick, thickness(rotate({ x: -b.rot.x, y: -b.rot.y, z: -b.rot.z, w: b.rot.w }, d), b.lobes, b.size));
+    }
+    return thick;
   }
 
   private get radius(): number { const r = this.design.route.radius; return r + ((this.low?.radius ?? r) - r) * smoothstep(0, 1, this.down); }
   /** Where it is on its route. Also sets which way it flies and how far it leans into the turn. */
   private at(): Vec3 {
     const route = this.design.route;
+    if (route.kind === 'hunt') { this.path = vec(Math.sin(this.turnTo), 0, -Math.cos(this.turnTo)); return this.spot; }
     if (route.kind === 'circle') {
       const a = this.along, height = (this.low?.height ?? this.centre.y) - this.centre.y;
       this.path = vec(-Math.sin(a), 0, Math.cos(a)); this.lean = 0.08;
@@ -63,6 +95,8 @@ export class Boss {
   private facing(): Quat {
     const yaw = Math.atan2(-this.path.x, -this.path.z), half = yaw / 2, turn: Quat = { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) };
     if (this.design.breakAt !== undefined) return mulQuat(quatFromRotation(rotate(turn, vec(0, 0, -this.lean - Math.min(0.25, this.fallTime * 0.02)))), turn);
+    // A solid one that falls whole goes down by the nose.
+    if (this.design.solid) return mulQuat(quatFromRotation(rotate(turn, vec(-0.5 * smoothstep(0, 9, this.fallTime), 0, -this.lean - 0.35 * smoothstep(0, 12, this.fallTime)))), turn);
     const lean = quatFromRotation(rotate(turn, vec(this.falling ? -Math.min(0.5, this.sink / 200) : 0, 0, -this.lean - (this.falling ? this.sink / 160 : 0))));
     return mulQuat(lean, turn);
   }
@@ -71,7 +105,6 @@ export class Boss {
     const r = this.design.route;
     return r.kind === 'oval' ? Math.max(0, r.leg - (this.along % (r.leg + Math.PI * r.radius))) : 0;
   }
-  /** Seconds until the doors begin to shut, or 0 when they are shut or shutting. */
   /** Seconds until shut doors start to open again, or 0 on a straight leg. */
   get opensIn(): number {
     const r = this.design.route;
@@ -92,6 +125,7 @@ export class Boss {
     const d = this.local(p);
     return Math.abs(d.x) < t.x + 5 && Math.abs(d.y) < t.y + 5 && d.z > this.fire && d.z < Math.min(this.fire + FIRE_LENGTH, t.stern + 40);
   }
+  /** Seconds until the doors begin to shut, or 0 when they are shut or shutting. */
   get openFor(): number { return this.burning ? Infinity : this.unlocked ? Math.max(0, this.straight / this.design.speed - DOOR_SECONDS - DOOR_MARGIN) : 0; }
   private setDoors(open: number): void {
     this.doors = open;
@@ -113,11 +147,23 @@ export class Boss {
       if (f.mount) f.jet.pos = f.prevPos = this.place(f.mount);
     }
   }
-  step(dt: number, parts: Fighter[]): void {
+  /** Turns towards `quarry`, or back when it strays too far from its own ground. */
+  private hunt(dt: number, turn: number, quarry: Vec3 | null): void {
+    const off = sub(this.spot, this.centre), far = Math.hypot(off.x, off.z) > this.radius, to = far || !quarry ? scale(off, -1) : sub(quarry, this.spot);
+    let by = Math.atan2(to.x, -to.z) - this.turnTo;
+    by = Math.atan2(Math.sin(by), Math.cos(by));
+    // Right on top of you there is nothing to turn for.
+    const want = this.falling || (!far && Math.hypot(to.x, to.z) < 900) ? 0 : Math.max(-1, Math.min(1, by * 2)), most = (turn * Math.PI) / 180;
+    this.lean += (want * 0.16 - this.lean) * Math.min(1, dt * 0.5);
+    this.turnTo += most * (this.lean / 0.16) * dt;
+    this.spot = add(this.spot, scale(vec(Math.sin(this.turnTo), 0, -Math.cos(this.turnTo)), this.design.speed * dt));
+  }
+  step(dt: number, parts: Fighter[], quarry: Vec3 | null = null): void {
     const { speed, route, tunnel } = this.design;
     this.prev = this.pos;
     if (this.lowered && this.low && !this.falling) this.down = Math.min(1, this.down + dt / SINK_SECONDS);
-    this.along += (route.kind === 'circle' ? speed / this.radius : speed) * dt;
+    if (route.kind === 'hunt') this.hunt(dt, route.turn, quarry);
+    else this.along += (route.kind === 'circle' ? speed / this.radius : speed) * dt;
     if (tunnel) {
       const open = Math.min(1, Math.max(0, this.doors + ((this.openFor > 0 ? 1 : -1) * dt) / DOOR_SECONDS));
       if (open !== this.doors) this.setDoors(open);
@@ -128,6 +174,14 @@ export class Boss {
     if (this.falling) this.sink += (this.sink * 0.35 + 9) * dt;
     this.pos = sub(this.at(), vec(0, this.sink, 0));
     this.rot = this.facing();
+    for (const b of this.banks) {
+      if (b.size < 1) b.size = Math.min(1, b.size + dt / stormRules.grow);
+      if (!b.loose && !this.falling) { b.pos = this.pos; b.rot = this.rot; }
+    }
+    if (this.design.storm && !this.falling) {
+      if (this.lit > 0) this.lit = Math.max(0, this.lit - dt);
+      if ((this.pulseIn -= dt) <= 0) { this.pulseIn += stormRules.every; this.lit = stormRules.lit; }
+    } else this.lit = 0;
     if (this.falling && this.pos.y < Math.max(0, terrainHeight(this.pos.x, this.pos.z)) + 10) this.gone = true;
     for (const f of parts) if (f.mount) {
       f.prevPos = f.jet.pos;

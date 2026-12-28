@@ -12,7 +12,9 @@ export interface Box {
 export type Route =
   | { kind: 'circle'; radius: number }
   /** Two straight legs joined by half circles. */
-  | { kind: 'oval'; leg: number; radius: number };
+  | { kind: 'oval'; leg: number; radius: number }
+  /** Comes after the player, turning this many degrees a second, but stays within `radius` of its middle. */
+  | { kind: 'hunt'; turn: number; radius: number };
 export interface Leviathan {
   name: string;
   speed: number;
@@ -29,6 +31,8 @@ export interface Leviathan {
   tunnel?: { x: number; y: number; stern: number; bow: number; thick: number };
   /** Half of its width and length, for spreading explosions. */
   spread: { x: number; z: number };
+  /** It hides in a storm: one bank of cloud for each `seeder`, in the same order. Balls in hull space, flattened like any cloud. */
+  storm?: { x: number; y: number; z: number; r: number }[][];
   /** Drawn from a file in public/models. Left out, or not loaded: drawn as its boxes. */
   model?: string;
   /** Where its back breaks when it falls (z). Left out: it falls whole. */
@@ -77,5 +81,30 @@ const drover: Leviathan = {
   ],
   keepOut: [box(-200, 200, -150, 260, -620, 620), box(-480, 480, -50, 85, -130, 210)],
 };
-export const leviathans = { flagship, drover };
+
+/** One quarter of the storm: heaps of cloud round a place on the hull. The quarters overlap in the middle. */
+const bank = (sx: number, sz: number): { x: number; y: number; z: number; r: number }[] =>
+  ([[0, 0, 390], [-190, 60, 330], [230, 40, 320], [120, 190, 300], [130, -170, 300], [380, 150, 230], [330, -160, 220], [20, 330, 250], [-60, -250, 260]] as const)
+    .map(([x, z, r], i) => ({ x: sx * (260 + x), y: 20 + (i % 3) * 45 - (i % 2) * 60, z: sz * (190 + z), r }));
+/**
+ * A manta ray of a ship, 900 m across, that hunts inside a storm it makes itself. Missiles lose it in there, except while its pulse lights it up.
+ * The same cloud hides you from the pulse. A broken storm maker leaves its bank of cloud behind, to hide in later.
+ */
+const whiteout: Leviathan = {
+  name: 'WHITEOUT', speed: 110, height: 3000, route: { kind: 'hunt', turn: 3.2, radius: 3800 }, solid: true, spread: { x: 260, z: 260 }, model: 'whiteout',
+  storm: [bank(1, -1), bank(-1, -1), bank(1, 1), bank(-1, 1)],
+  mounts: {
+    seeder: [vec(165, 20, -30), vec(-165, 20, -30), vec(330, 15, 115), vec(-330, 15, 115)],
+    launcher: [vec(0, 46, -170), vec(0, 46, 150), vec(110, -17, 90), vec(-110, -17, 90)],
+    turret: [vec(235, 17, 70), vec(-235, 17, 70), vec(0, -39, -150)],
+    core: [vec(0, -40, 70)],
+  },
+  hull: [
+    box(-66, 66, -35, 42, -330, 290), box(-30, 30, -16, 20, 290, 350), // body and tail
+    ...pair(66, 190, -13, 16, -146, 208), ...pair(190, 320, -10, 12, -60, 203), ...pair(320, 450, -6, 9, 26, 197), // wings, in steps along their swept edge
+    ...pair(98, 116, 10, 105, 130, 235), // fins
+  ],
+  keepOut: [box(-150, 150, -130, 190, -420, 420), box(-520, 520, -100, 120, -180, 280)],
+};
+export const leviathans = { flagship, drover, whiteout };
 export type LeviathanName = keyof typeof leviathans;

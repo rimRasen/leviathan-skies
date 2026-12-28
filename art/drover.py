@@ -206,14 +206,14 @@ def tile(n=1024):
     gy, gx = (np.roll(height, -1, 0) - np.roll(height, 1, 0)), (np.roll(height, -1, 1) - np.roll(height, 1, 1)); nrm = np.stack([-gx * 1.1, -gy * 1.1, np.ones_like(gx)], -1); nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
     return c, np.stack([np.ones_like(tone), np.clip(.52 + (grime - .5) * .5 + rust * .3, .2, 1), np.clip(.3 - rust * .3, 0, 1)], -1), nrm * .5 + .5
 
-def finish(ob):
+def finish(ob, reach=38):
     """Marks the tunnel's skin, cuts long faces, lays the picture on by the metre, and stores colour, corners' shade and lamplight."""
-    me = ob.data; names = [m.name for m in me.materials]; inner = names.index('inner'); lamp = [i for i, n in enumerate(names) if n.startswith('lamp')]; hull = names.index('hull')
+    me = ob.data; names = [m.name for m in me.materials]; inner = names.index('inner') if 'inner' in names else -1; lamp = [i for i, n in enumerate(names) if n.startswith('lamp')]; hull = names.index('hull')
     bm = bmesh.new(); bm.from_mesh(me); part = bm.faces.layers.int['part']; tone = bm.loops.layers.float_color['tone']
     for f in bm.faces:
         c = f.calc_center_median(); x, y, z = c.x, c.z, -c.y; n = f.normal
         inside = abs(z) < 349.5 and f.material_index == hull and f[part] < 2 and abs(x) < 108.5 and abs(y) < 45.1 and (n.x * x < -.5 * abs(x) and abs(x) > 79 or n.z * y < -.5 * abs(y) or (abs(n.y) > .9 and 80 < abs(x) < 108))
-        if inside:
+        if inside and inner >= 0:
             f.material_index = inner
             for l in f.loops: l[tone] = (*STEEL, 1)
     bm.normal_update(); limit = 26
@@ -231,7 +231,7 @@ def finish(ob):
     shade = me.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER'); me.color_attributes.active_color = shade
     # Shade in the corners, seen by rays. The reach is short, so the broad flat sides stay clean.
     for m in me.materials: m.use_nodes = True
-    s = bpy.context.scene; s.world.light_settings.distance = 38; s.cycles.samples = 48
+    s = bpy.context.scene; s.world.light_settings.distance = reach; s.cycles.samples = 48
     bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
     count = len(me.loops); ao = np.empty(count * 4, np.float32); shade.data.foreach_get('color', ao); ao = ao.reshape(-1, 4)[:, 0]
     t = np.empty(count * 4, np.float32); me.attributes['tone'].data.foreach_get('color', t); t = t.reshape(-1, 4)[:, :3]

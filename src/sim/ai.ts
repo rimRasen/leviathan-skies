@@ -145,6 +145,12 @@ export function decide(f: Fighter, type: PilotType, combat: Combat, dt: number):
     } else c.autopilot = true;
     if (threat && close < 1200) { c.aim = normalize(add(jet.path, vec(-jet.path.z * m.side * 1.5, 0, jet.path.x * m.side * 1.5))); c.highG = m.breaks; }
     if (lift && c.aim) c.aim = normalize(vec(c.aim.x, lift, c.aim.z));
+    if (c.aim) {
+      c.aim = combat.hull?.wayRound(jet.pos, jet.path, jet.speed, [0.6, 1.4, 2.4, 3.4]) ?? c.aim;
+      // Coming down on someone from far above, it must be able to pull out again.
+      if ((m.look -= dt) <= 0) { m.look = 0.1; m.way = pullOut(jet, c.aim, 0.6 * maxTurnRate(jet.speed, combat.flight) * type.turn * (f.team ? combat.level.turn : 1)); }
+      if (m.way) c.aim = m.way;
+    }
     return { controls: c, trigger: t };
   }
   const nose = forwardOf(jet.rot), threat = combat.threats(f)[0];

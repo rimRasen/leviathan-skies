@@ -227,3 +227,17 @@ The first two stages of a bigger game: several colossal warships to hunt, then a
 - **Shadow on the land:** worked out in the ground shader (`hullShadow` in `src/render/atmosphere.ts`), not with a shadow map. It falls more steeply than the light, or a low sun would throw it out of sight.
 - **Sound:** `Sound.setHull` (engines by distance, wind in the tunnel), `horn` and `groan`. All made in code.
 - **Not there yet:** a check on slower graphics cards, and new players trying it.
+
+## WHITEOUT (2026-12-28)
+
+Mission 7: a manta-shaped hunter, 900 m across, that hides in a storm it makes itself.
+
+- **Storm:** `storm` in its design is four banks of cloud in hull space, one for each `seeder` (storm maker). `Boss.banks` carries them along; a bank whose maker is destroyed is `loose` and hangs where it was. `Boss.fogAt` is to them what `cloudAt` is to other clouds, and `Combat` uses the deeper of the two. The mission is over a part of the White Reach with no clouds of its own.
+- **Pulse:** every 15 seconds, with 3 seconds' warning (`stormRules` in `src/data/tuning.ts`). For 5 seconds its parts have no cover and its launchers may fire. Cloud hides you from it as it does from any launcher.
+- **Hunting:** the `hunt` route turns slowly towards the player and turns back when it strays from its own ground.
+- **Second storm:** made once, when the core is half gone.
+- **Drawing:** `CloudView` draws the storm as one cloud and each loose bank as another. The pulse tints and thins it, more softly close up, and less with reduced flashes. Inside the storm the haze is thin (`haze`), so the hull can be seen in time; `HULL AHEAD` warns of any solid hull.
+- **Storm sight:** the prize for winning, read from the saved best. Cloud slows your locks less than half as much in every mission.
+- **LANCERs** now pull out of long dives, like BOLTs; before, they often flew into the ground when the player was far below them.
+- **Model:** `art/whiteout.py`, 2.7 MB, using the tools in `art/drover.py`. Lines called `lamp-pulse` brighten with the pulse.
+- `tests/whiteout.test.ts` checks cover, the pulse, the banks, the second storm, its route and storm sight.

@@ -153,7 +153,7 @@ export class CombatView {
 
   /** Builds models and shaders before play, so the first wave doesn't make the picture stutter. */
   prepare(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
-    const bases = (['sam', 'flak', 'depot', 'station', 'engine', 'turret', 'launcher', 'core', 'bay', 'vent', 'reactor'] as const).map((k) => new GroundView(k));
+    const bases = (['sam', 'flak', 'depot', 'station', 'engine', 'turret', 'launcher', 'core', 'bay', 'vent', 'reactor', 'seeder'] as const).map((k) => new GroundView(k));
     this.group.add(...bases.map((b) => b.group));
     for (const kind of ['kite', 'kite', 'jackal', 'jackal', 'bolt', 'bolt', 'ace', 'wingman', 'ox', 'ox', 'ox', 'lancer', 'dart', 'dart', 'dart'] as const) {
       const jet: Shown = { view: new JetView(PAINT[kind], kind), kind, last: new THREE.Vector3(), flash: 0 };
@@ -227,7 +227,7 @@ export class CombatView {
       // Coming apart on the way down.
       this.blastWait = 0.18;
       const { spread } = world.boss.design, solid = world.boss.design.solid;
-      const at = new THREE.Vector3((Math.random() - 0.5) * 2 * spread.x, solid ? 100 : 4, (Math.random() - (solid ? 0.5 : 0.3)) * 2 * spread.z).applyQuaternion(this.boss.group.quaternion).add(this.boss.group.position), v = world.boss.path;
+      const at = new THREE.Vector3((Math.random() - 0.5) * 2 * spread.x, world.boss.design.tunnel ? 100 : solid ? 25 : 4, (Math.random() - (solid ? 0.5 : 0.3)) * 2 * spread.z).applyQuaternion(this.boss.group.quaternion).add(this.boss.group.position), v = world.boss.path;
       this.explode(at, 2 + Math.random() * 2.5, { x: v.x * 80, y: -20, z: v.z * 80 });
       this.puffs.add(at, { x: v.x * 40, y: 10, z: v.z * 40 }, 6, 14, 60, FIRE, DARK);
     }

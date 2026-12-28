@@ -1,4 +1,4 @@
-import { arms, cruise, defaultWeapons, groundRules, groupRules, isGround, pilotTypes, targetInfo, type AnyKind, type AssistTuning, type FlightTuning } from '../data/tuning';
+import { arms, cruise, defaultWeapons, groundRules, groupRules, isGround, pilotTypes, stormRules, targetInfo, type AnyKind, type AssistTuning, type FlightTuning } from '../data/tuning';
 import { carried, flightOf, jets, type Hangar, type PlayerJet } from '../data/hangar';
 import { missedRing, rankByTime, rankFor, scoring, type Mission, type Rank } from '../data/missions';
 import { leviathans } from '../data/leviathans';
@@ -7,7 +7,7 @@ import { Combat, noTrigger, type CombatEvent, type Fighter, type Order, type Tri
 import { createJet, type JetState } from './flight';
 import { regionName } from './regions';
 import { bridges, hitsLandmark, rocks, wonders } from './landmarks';
-import { add, clamp, normalize, scale, vec, type Vec3 } from './math';
+import { add, clamp, normalize, scale, sub, vec, type Vec3 } from './math';
 import type { Controls } from './pilot';
 import { AREA_HALF, SEA_LEVEL, canyonX, terrainHeight } from './terrain';
 
@@ -18,7 +18,7 @@ const FIRE_DAMAGE = 90;
 
 /** Who is on the radio: your wingman, or the controller who speaks when the wingman is out. */
 export type Speaker = 'ROOK' | 'COMMAND';
-export type GameEvent = { type: 'crashed'; pos: Vec3 } | { type: 'spawned' } | { type: 'rival'; name: string } | { type: 'wave'; number: number; kinds: AnyKind[] } | { type: 'cleared' } | { type: 'stage'; goal: string } | { type: 'ring'; done: number; of: number } | { type: 'bombed'; pos: Vec3 } | { type: 'bossDown' } | { type: 'doors'; open: boolean } | { type: 'ignited' } | { type: 'bossGone'; pos: Vec3 } | { type: 'done' } | { type: 'radio'; who: Speaker; text: string } | CombatEvent;
+export type GameEvent = { type: 'crashed'; pos: Vec3 } | { type: 'spawned' } | { type: 'rival'; name: string } | { type: 'wave'; number: number; kinds: AnyKind[] } | { type: 'cleared' } | { type: 'stage'; goal: string } | { type: 'ring'; done: number; of: number } | { type: 'bombed'; pos: Vec3 } | { type: 'bossDown' } | { type: 'doors'; open: boolean } | { type: 'ignited' } | { type: 'charge' } | { type: 'pulse'; hidden: boolean } | { type: 'gather' } | { type: 'bossGone'; pos: Vec3 } | { type: 'done' } | { type: 'radio'; who: Speaker; text: string } | CombatEvent;
 
 export interface Result { rank: Rank; score: number; points: number; bonus: number; deaths: number; time: number; kills: number; /** The named ace, if he was shot down. */ rival: string | null }
 
@@ -63,6 +63,9 @@ export class World {
   private said = new Set<string>();
   /** In a leviathan's tunnel. */
   inside = false;
+  /** A solid hull is dead ahead. */
+  hullAhead = false;
+  private regrown = false;
   private doorCall = 0; // what was last said about its doors: 1 open, 2 about to shut
   private radioLater: { text: string; wait: number } | null = null;
   private rivalWait = 0; // seconds the mission still waits for him at the end
@@ -116,7 +119,7 @@ export class World {
     c.fighters = c.fighters.filter((f) => f === this.player || f === this.wingman);
     Object.assign(this, { kills: 0, score: 0, chain: 0, chainTime: 0, wave: 0, cleared: 0, stage: -1, clock: 0, deaths: 0, result: null, station: null, boss: null, failed: null, site: null, active: false, waveWait: 3, stageTimes: [], stageDeaths: [], ringsFlown: 0, underBridge: false, rivalDown: false, rivalDue: null, rivalWait: 45, launched: 0, doorCall: 0 });
     c.goal = c.wanted = c.hull = null;
-    this.said.clear(); this.inside = false;
+    this.said.clear(); this.inside = this.regrown = this.hullAhead = false;
     this.rings = []; this.ringsDone = 0;
     if (mission?.station) {
       const { x, z } = mission.station;
@@ -181,7 +184,7 @@ export class World {
     if (!this.mission || this.active) this.place(this.enemies());
     this.resetWingman();
     this.crashed = 0;
-    this.pullUp = false;
+    this.pullUp = this.hullAhead = false;
     this.events.push({ type: 'spawned' });
   }
 
@@ -373,6 +376,25 @@ export class World {
     if (call === 1) this.radio('Stern doors are opening! Line up behind it and fly straight through!', true);
     if (call === 2) this.radio('Doors are about to shut! Get out, or stay out!', true);
   }
+  /** WHITEOUT: calls its pulses, and lets it make a second storm when its core is half gone. */
+  private stormWatch(b: Boss, wait: number): void {
+    if (b.falling || this.stage < 0) return;
+    const once = (key: string, text: string): void => { if (!this.said.has(key)) { this.said.add(key); this.radio(text, true); } };
+    if (wait > stormRules.charge && b.pulseIn <= stormRules.charge) { this.events.push({ type: 'charge' }); once('charge', "It's charging up! Get into the cloud before it goes off!"); }
+    if (b.pulseIn > wait) {
+      const hidden = this.player.cover > stormRules.hide;
+      this.events.push({ type: 'pulse', hidden });
+      for (const f of this.enemies()) if (f.kind === 'launcher') f.rails[0] = 0;
+      if (hidden) once('hidden', "It missed you! It's lit up, hit it now!"); else once('found', 'It sees you! Missiles coming, get into that cloud!');
+    }
+    const core = this.enemies().find((f) => f.kind === 'core');
+    if (core && core.hp <= core.maxHp / 2 && !this.regrown) {
+      this.regrown = true;
+      b.gather();
+      this.events.push({ type: 'gather' });
+      this.radio("It's making another storm! Follow it in and wait for the light!", true);
+    }
+  }
   /** The flight through the hull, as seen from the wing. */
   private tunnelTalk(): void {
     const t = this.boss?.design.tunnel;
@@ -490,9 +512,12 @@ export class World {
         this.chainTime = groupRules.chainSeconds;
         this.score += (e.on.worth ?? targetInfo(e.on.kind!).points) * this.chain;
       }
+      if (e.on.kind === 'seeder' && e.on.mount) this.boss?.shed(this.boss.design.mounts.seeder!.findIndex((m) => m.x === e.on.mount!.x && m.z === e.on.mount!.z));
       const left = this.enemies().filter((f) => f.kind === e.on.kind).length;
       if (e.by && e.on.kind === 'reactor' && left === 1) this.radio('One reactor down! One more in the other wall!', true);
       else if (e.by && e.on.kind === 'bay' && left === 2) this.radio('Two bays shut, two to go!', true);
+      else if (e.by && e.on.kind === 'seeder' && left === 3) this.radio('Part of its storm is staying behind. We can hide in that!', true);
+      else if (e.by && e.on.kind === 'seeder' && left === 1) this.radio('One storm maker left!', true);
       else if (e.by && e.on.kind === 'vent' && left === 3) this.radio('Half the vents are gone. Keep at it!', true);
       else if (e.by === wingman && wingman) this.rook('Splash one!', true);
       else if (e.by === player) this.radio('Good kill.');
@@ -518,7 +543,11 @@ export class World {
     const p = this.player, jet = p.jet;
     p.prevPos = jet.pos; p.prevRot = jet.rot;
     this.combat.fly(p, controls, trigger, this.own ? flightOf(this.own, this.flight) : this.flight, STEP);
-    if (this.boss && !this.boss.gone) this.boss.step(STEP, this.combat.fighters.filter((f) => f.mount));
+    if (this.boss && !this.boss.gone) {
+      const wait = this.boss.pulseIn;
+      this.boss.step(STEP, this.combat.fighters.filter((f) => f.mount), jet.pos);
+      if (this.boss.design.storm) this.stormWatch(this.boss, wait);
+    }
     if (this.boss?.gone && this.combat.fighters.some((f) => f.mount)) {
       this.combat.fighters = this.combat.fighters.filter((f) => !f.mount);
       this.events.push({ type: 'bossGone', pos: this.boss.pos });
@@ -552,10 +581,15 @@ export class World {
       this.events.push({ type: 'crashed', pos: { ...jet.pos } });
       return;
     }
-    if (this.steps % 12 === 0) this.pullUp = this.headingForGround();
+    if (this.steps % 12 === 0) { this.pullUp = this.headingForGround(); this.hullAhead = this.headingForHull(); }
     this.outside = Math.max(Math.abs(jet.pos.x), Math.abs(jet.pos.z)) > AREA_HALF - 2000;
   }
 
+  private headingForHull(): boolean {
+    const b = this.boss;
+    if (!b?.design.solid || b.gone) return false;
+    return [0.4, 0.8, 1.2, 1.6, 2].some((t) => b.hits(add(this.jet.pos, sub(scale(this.jet.path, this.jet.speed * t), scale(b.path, b.design.speed * t)))));
+  }
   private headingForGround(): boolean {
     for (let t = 0.3; t <= 2.4; t += 0.3) {
       const p = add(this.jet.pos, scale(this.jet.path, this.jet.speed * t));

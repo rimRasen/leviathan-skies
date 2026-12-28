@@ -26,7 +26,7 @@ import { LandMap } from './render/landmap';
 import { Terrain } from './render/terrain';
 import { FixedLoop } from './sim/loop';
 import { lerpVec, slerpQuat } from './sim/math';
-import { defaultWeapons, levels, waves, type LevelName } from './data/tuning';
+import { stormRules, defaultWeapons, levels, waves, type LevelName } from './data/tuning';
 import { missions, training, missedRing, scoring, type Rank, type Sky } from './data/missions';
 import { rightOf } from './sim/math';
 import { STEP, World } from './sim/world';
@@ -137,7 +137,7 @@ function showMenu(): void {
   $('brief-text').textContent = m?.briefing ?? 'Endless waves: fighters, ground bases and aces. Kills in quick succession multiply your points.';
   $('brief-tip').textContent = m?.tip ?? 'You always come back, so this is also the place to practise.';
   $('brief-advice').textContent = m ? `Suits: ${m.advice}.` : '';
-  $('brief-rival').textContent = !m?.rival ? '' : rivals.has(m.id) ? `Rival: ${m.rival.name}, shot down. The paint is in your hangar.` : `Rival: ${m.rival.name}. To draw this ace out: ${m.rival.hint} Win to unlock the paint.`;
+  $('brief-rival').textContent = m?.prize ? `${best[m.id] ? 'Won' : 'Win to get'}: ${m.prize}.` : !m?.rival ? '' : rivals.has(m.id) ? `Rival: ${m.rival.name}, shot down. The paint is in your hangar.` : `Rival: ${m.rival.name}. To draw this ace out: ${m.rival.hint} Win to unlock the paint.`;
   $('menu-title').textContent = { home: 'Leviathan Skies', paused: 'Paused', result: 'Mission complete' }[screen];
   $('resume').hidden = screen !== 'paused';
   $('retry').hidden = screen === 'home';
@@ -167,6 +167,7 @@ function start(m: World['mission']): void {
   const wait = fetchHull(m), giveUp = new Promise<void>((r) => setTimeout(r, 20000));
   hullReady = !wait;
   if (wait) void Promise.race([wait, giveUp]).then(() => { hullReady = true; });
+  world.combat.stormSight = !!best.whiteout;
   world.begin(m);
   setSky(m?.sky ?? 'noon'); hud.reset();
   screen = 'paused'; paused = false; resultWait = 0; menu.hidden = true;
@@ -183,6 +184,7 @@ function showResult(): void {
   const first = m.training ? !old || r.time < old.score :  !old || ORDER.indexOf(r.rank) > ORDER.indexOf(old.rank) || r.score > old.score;
   if (first) { best[m.id] = { rank: old && !m.training && ORDER.indexOf(old.rank) > ORDER.indexOf(r.rank) ? old.rank : r.rank, score: m.training ? Math.round(r.time * 10) / 10 : Math.max(r.score, old?.score ?? 0) }; localStorage.setItem(BEST, JSON.stringify(best)); }
   const rows: [string, string | number][] = [['Your kills', r.kills], ['Points', r.points], [`Time bonus (${time})`, `+${r.bonus}`], [`Times shot down: ${r.deaths}`, `-${r.deaths * scoring.deathCost}`], [first ? 'Total: a new best' : 'Total', r.score]];
+  if (m.prize && !old) rows.push([`New: ${m.prize}`, '']);
   if (m.training) rows.splice(0, rows.length, ['Time', `${r.time.toFixed(1)} s`], [`Rings missed: ${r.bonus}`, r.bonus ? `+${r.bonus * missedRing} s` : ''], ['Crashes', r.deaths], ['S rank', `${m.par} s`], [first ? 'A new best' : `Your best: ${old?.score} s`, '']);
   if (r.rival) {
     rows.push([rivals.has(m.id) ? `${r.rival} shot down again` : `${r.rival} shot down: new paint in the hangar`, '']);
@@ -347,6 +349,11 @@ function tick(): void {
     else if (e.type === 'crashed') { boom.position.set(e.pos.x, e.pos.y, e.pos.z); boom.visible = true; }
     else if (e.type === 'rival' || e.type === 'wave' || e.type === 'cleared' || e.type === 'stage' || e.type === 'radio') { if (e.type === 'radio') sound.radio(); hud.onEvent(e, world); }
     else if (e.type === 'ring') { sound.ring(); hud.onEvent(e, world); }
+    else if (e.type === 'charge' || e.type === 'pulse' || e.type === 'gather') {
+      const far = world.boss ? awayFrom(world.boss.pos) : 9999;
+      if (e.type === 'charge') sound.charge(stormRules.charge, far); else sound.thunder(Math.min(far, 5000));
+      if (e.type === 'pulse' && far < 2500) chase.kick(0.3);
+    }
     else if (e.type === 'trick') { /* the wingman calls it out */ }
     else if (e.type !== 'spawned') {
       const away = Math.hypot(e.type === 'gun' ? 0 : e.pos.x - world.jet.pos.x, e.type === 'gun' ? 0 : e.pos.z - world.jet.pos.z);
@@ -411,14 +418,14 @@ function frame(now: number): void {
   cloudView.low = trees.low = rockView.low = tuning.feel.lowGraphics;
   sun.castShadow = !tuning.feel.lowGraphics;
   sun.target.position.copy(jetView.group.position); sun.position.copy(jetView.group.position).addScaledVector(sunDirection, 40);
-  cloudView.update(eye, camera.getWorldDirection(looking));
+  cloudView.update(eye, camera.getWorldDirection(looking), world.boss, alpha, (world.boss?.glow ?? 0) * (tuning.feel.flashes ? 1 : 0.4));
   plumes.update(eye, world.time);
   ringView.update(world);
   storm.calm = fight.calm = !tuning.feel.flashes;
   storm.update(eye, looking, velocity, world.time, paused ? 0 : dt, tuning.feel.lowGraphics, (far, side) => sound.thunder(far, side));
   soft.intensity = looks[sky ?? 'noon'].fill * (1 + storm.flash * 0.9);
   shared.uTime.value = world.time;
-  shared.uWhite.value = haze.near = shared.uWhite.value + (cloudAt(eye) - shared.uWhite.value) * Math.min(1, dt * 6);
+  shared.uWhite.value = haze.near = shared.uWhite.value + (Math.max(cloudAt(eye), (world.boss?.fogAt(eye) ?? 0) * stormRules.haze * (1 - 0.75 * (world.boss?.glow ?? 0))) - shared.uWhite.value) * Math.min(1, dt * 6);
   if (boom.visible) {
     const t = Math.max(0, 1.8 - world.crashed);
     boom.scale.setScalar(6 + 26 * Math.sqrt(t));

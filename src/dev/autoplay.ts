@@ -36,6 +36,13 @@ export function scriptedPilot(w: World, specials = false): () => void {
         t.missile = p.weapon ? i % 30 === 0 && (p.locks.get(foe) ?? 0) >= 1 : p.lock >= 1 && i % 240 === 0;
         t.gun = range < 900;
       }
+      // A core on a leviathan's belly: gets well below it first, and leaves the way it came.
+      const hull = w.boss, belly = foe.kind === 'core' && foe.mount && foe.mount.y < 0 && hull?.design.solid;
+      if (belly) {
+        const from = sub(foe.jet.pos, p.jet.pos), flat = Math.hypot(from.x, from.z);
+        if (away > 0) c.aim = normalize(vec(p.jet.path.x, -0.12, p.jet.path.z));
+        else if (from.y < Math.max(150, flat * 0.2)) c.aim = normalize(sub(add(add(foe.jet.pos, vec(0, -500, 0)), scale(hull.path, 300)), p.jet.pos));
+      }
       // Long-range ground missiles need a clear view over the hills, so come in high.
       if (p.weapon === 3 && fixed && !foe.mount && range > 2500 && p.jet.pos.y < foe.jet.pos.y + 900) c.aim = normalize(vec(c.aim.x, 0.25, c.aim.z));
       const at = add(p.jet.pos, scale(p.jet.path, 700));

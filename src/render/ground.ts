@@ -18,7 +18,7 @@ export class GroundView {
       if (name !== kind) this.turret = node;
       body.add(node);
     }
-    if (!body.children.length) body.add(hasModel('drover') ? part('drover', kind, own) : this.plain(kind, own));
+    if (!body.children.length) { const file = kind === 'seeder' ? 'whiteout' : 'drover'; body.add(hasModel(file) ? part(file, kind, own) : this.plain(kind, own)); }
     if (left && kind === 'bay') body.rotation.y = Math.PI;
     if (below) body.scale.y = -1;
     this.group.add(body);
@@ -28,9 +28,10 @@ export class GroundView {
     if (kind === 'core') { this.fire = new THREE.Mesh(new THREE.SphereGeometry(8, 24, 16), new THREE.MeshBasicMaterial({ color: 0xff7a3a, fog: false })); this.fire.position.y = 4; }
     if (kind === 'reactor') this.fire = new THREE.Mesh(new THREE.SphereGeometry(11, 24, 16), new THREE.MeshBasicMaterial({ color: 0x66e0ff, fog: false }));
     if (kind === 'vent') { this.fire = new THREE.Mesh(new THREE.BoxGeometry(20, 2, 20), new THREE.MeshBasicMaterial({ color: 0xff7a3a, fog: false })); this.fire.position.y = 3; }
+    if (kind === 'seeder') { this.fire = new THREE.Mesh(new THREE.SphereGeometry(5, 20, 12), new THREE.MeshBasicMaterial({ color: 0x9fefff, fog: false })); this.fire.position.y = 15; }
     if (this.fire) this.group.add(this.fire);
   }
-  /** The DROVER's parts while its model isn't there: plain blocks. */
+  /** A leviathan's own parts while its model isn't there: plain blocks. */
   private plain(kind: GroundKind, own: Map<THREE.Material, THREE.Material>): THREE.Object3D {
     const body = new THREE.Group(), block = (w: number, h: number, l: number, colour: number, x = 0, y = 0, z = 0): void => {
       const m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.7 }), mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m);
