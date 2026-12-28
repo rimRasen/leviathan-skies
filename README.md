@@ -162,7 +162,8 @@ With 19 enemy jets: rules 0.1 ms a step, drawing calls 1.7 ms a frame (worst 12.
 - `src/render/mood.ts` holds one table of numbers per sky (sun position, light, sky, haze, clouds, sea, smoke), plus rain and lightning. Change a look there.
 - `air` in `atmosphere.ts` is one shared number array that every shader reads, so changing the sky rebuilds nothing.
 - Looks only: `src/sim` never reads `sky`. Enemies see and lock the same in every weather.
-- Lightning never flashes more than once in five seconds, and doesn't light up the scene if the system asks for reduced motion (the bolt itself still shows).
+- Lightning never flashes more than once in five seconds, and doesn't light up the scene when Flashes is set to Reduced (the bolt itself still shows).
+- **Comfort settings** (start and pause screens): Camera shake, View widens with speed, Flashes. If the system asks for reduced motion they start calmer (`calmFeel` in `src/data/tuning.ts`); the player's own choice wins.
 
 ## Harder dogfights, cockpit and towns (2026-12-26)
 - **Difficulty** (`levels` in `src/data/tuning.ts`): Cadet, Pilot (default), Ace. It changes how often enemies dodge, how many attack at once, the gap between their missiles, how hard they turn and how much they hurt.
